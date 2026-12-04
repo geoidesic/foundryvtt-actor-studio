@@ -13,6 +13,7 @@
     illuminatedDescription, safeGetSetting,
     isSelectionAutomationEnabled,
     getSelectionAutomationValue,
+    createSelectionRequestGuard,
   } from "~/src/helpers/Utility.js";
 
 
@@ -67,6 +68,9 @@
       "_id",
     ]),
     filteredClassIndex;
+  // Guards against out-of-order async loads when the user changes selection quickly.
+  const classSelectionGuard = createSelectionRequestGuard();
+  const subclassSelectionGuard = createSelectionRequestGuard();
 
   const showPackLabelInSelect = safeGetSetting(
     MODULE_ID,
@@ -135,6 +139,10 @@
   };
 
   const handleSelectClass = async (option) => {
+    const isCurrent = classSelectionGuard.begin();
+    // Invalidate any in-flight subclass loads when the class changes.
+    subclassSelectionGuard.invalidate();
+
     // Reset workflow state when class changes
     const fsm = window.GAS?.workflowFSM;
     if (fsm) {
@@ -154,10 +162,8 @@
     goldRoll.set(0);
 
     const selectedClass = await fromUuid(option);
+    if (!isCurrent()) return;
     window.GAS.log.d('handleSelectClass', selectedClass);
-
-
-
 
     $characterClass = selectedClass;
     selectedCharacterClass = option;
@@ -168,12 +174,16 @@
     clearEquipmentSelections();
 
     await tick();
+    if (!isCurrent()) return;
     subClassesIndex = await getFilteredSubclassIndex();
+    if (!isCurrent()) return;
     $subClassesForClass = subClassesIndex;
     // window.GAS.log.d('subClassesForClass', $subClassesForClass);
 
     await tick();
+    if (!isCurrent()) return;
     await importClassAdvancements();
+    if (!isCurrent()) return;
     await updateClassRichHTML();
   };
 
@@ -182,8 +192,12 @@
       richHTML = "";
       return;
     }
-    const descriptionHtml = $characterClass?.system?.description?.value || "";
-    richHTML = await illuminatedDescription(descriptionHtml, $characterClass);
+    const currentClass = $characterClass;
+    const classUuid = currentClass.uuid;
+    const descriptionHtml = currentClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, currentClass);
+    if ($characterClass?.uuid !== classUuid) return;
+    richHTML = nextRichHTML;
     Hooks.call("gas.richhtmlReady", richHTML);
   }
 
@@ -208,19 +222,26 @@
   };
 
   const handleSelectSubClass = async (option) => {
+    const isCurrent = subclassSelectionGuard.begin();
     const selectedSubClass = await fromUuid(option);
+    if (!isCurrent()) return;
+
     $characterSubClass = selectedSubClass;
     activeSubClass = option;
     if(!subclassValue) {
       subclassValue = option;
     }
     await tick();
+    if (!isCurrent()) return;
     importClassAdvancements();
     importSubClassAdvancements();
-    richSubClassHTML = await illuminatedDescription(
-      $characterSubClass.system.description.value,
-      $characterSubClass,
+    const descriptionHtml = selectedSubClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(
+      descriptionHtml,
+      selectedSubClass,
     );
+    if (!isCurrent()) return;
+    richSubClassHTML = nextRichHTML;
   };
 
   const importSubClassAdvancements = async () => {

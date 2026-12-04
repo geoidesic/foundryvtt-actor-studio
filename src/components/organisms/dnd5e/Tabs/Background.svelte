@@ -9,7 +9,8 @@
     illuminatedDescription,
     safeGetSetting,
     isSelectionAutomationEnabled,
-    getSelectionAutomationValue
+    getSelectionAutomationValue,
+    createSelectionRequestGuard,
   } from "~/src/helpers/Utility.js";
   import { getContext, onMount, tick } from "svelte";
   import { localize as t } from "~/src/helpers/Utility";
@@ -69,6 +70,8 @@
 
 
   let richHTML = "";
+  // Guards against out-of-order async loads when the user changes selection quickly.
+  const backgroundSelectionGuard = createSelectionRequestGuard();
 
   // isDisabled now handled by StandardTabLayout
 
@@ -84,8 +87,10 @@
   };
 
   const selectBackgroundHandler = async (option) => {
+    const isCurrent = backgroundSelectionGuard.begin();
     console.log('[BG] selectBackgroundHandler called with:', option);
     const selectedBackground = await fromUuid(option);
+    if (!isCurrent()) return;
     console.log('[BG] selectBackgroundHandler selectedBackground:', selectedBackground);
     $background = selectedBackground;
     active = option;
@@ -93,9 +98,16 @@
       value = option;
     }
     await tick();
+    if (!isCurrent()) return;
     await importAdvancements();
-    richHTML = await illuminatedDescription(html, $background);
+    if (!isCurrent()) return;
 
+    // Use the selected document directly — reactive `html` can still reflect the prior background.
+    const descriptionHtml = selectedBackground?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, selectedBackground);
+    if (!isCurrent()) return;
+
+    richHTML = nextRichHTML;
     Hooks.call('gas.richhtmlReady', richHTML);
   };
 

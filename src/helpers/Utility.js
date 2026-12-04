@@ -45,6 +45,24 @@ export function advancementEntriesToArray(advancement) {
   }
 }
 
+/**
+ * Monotonic token guard so only the latest async selection commits UI/store updates.
+ * Prevents out-of-order fromUuid / enrichHTML results when dropdowns change quickly (#298).
+ * @returns {{ begin: () => () => boolean, invalidate: () => void }}
+ */
+export function createSelectionRequestGuard() {
+  let token = 0;
+  return {
+    begin() {
+      const current = ++token;
+      return () => current === token;
+    },
+    invalidate() {
+      token += 1;
+    },
+  };
+}
+
   /**
    * Get the current items from the actor in the correct format
    */
