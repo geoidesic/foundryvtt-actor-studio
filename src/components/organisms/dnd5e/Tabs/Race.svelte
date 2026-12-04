@@ -12,7 +12,8 @@
     illuminatedDescription,
     isSelectionAutomationEnabled,
     getSelectionAutomationValue,
-    getDndRulesVersion
+    getDndRulesVersion,
+    createSelectionRequestGuard,
   } from "~/src/helpers/Utility.js";
   import { safeGetSetting } from '~/src/helpers/Utility';
   import { getContext, onDestroy, onMount, tick } from "svelte";
@@ -38,6 +39,8 @@
   let active = null,
     value = null,
     richHTML = "";
+  // Guards against out-of-order async loads when the user changes selection quickly.
+  const raceSelectionGuard = createSelectionRequestGuard();
   let packs = getPacksFromSettings("races");
   let allRaceItems = extractItemsFromPacksSync(packs, [
     "name->label",
@@ -78,17 +81,26 @@
   };
 
   async function selectRaceHandler(option) {
+    const isCurrent = raceSelectionGuard.begin();
     const selectedRace = await fromUuid(option);
+    if (!isCurrent()) return;
+
     $race = selectedRace;
     active = option;
     if(!value) {
       value = option;
     }
     
-    const advancements = getAdvancements($race);
+    const advancements = getAdvancements(selectedRace);
     await importAdvancements(advancements);
-    richHTML = await illuminatedDescription(html, $race);
+    if (!isCurrent()) return;
 
+    // Use the selected document directly — reactive `html` can still reflect the prior race.
+    const descriptionHtml = selectedRace.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, selectedRace);
+    if (!isCurrent()) return;
+
+    richHTML = nextRichHTML;
     Hooks.call('gas.richhtmlReady', richHTML);
   };
 
@@ -105,11 +117,18 @@
 
   // Function to update richHTML based on current race
   async function updateRichHTML() {
-    if ($race) {
-      const advancements = getAdvancements($race);
-      await importAdvancements(advancements);
-      richHTML = await illuminatedDescription($race.system?.description?.value || "", $race);
-    }
+    if (!$race) return;
+    const currentRace = $race;
+    const raceUuid = currentRace.uuid;
+    const advancements = getAdvancements(currentRace);
+    await importAdvancements(advancements);
+    if ($race?.uuid !== raceUuid) return;
+    const nextRichHTML = await illuminatedDescription(
+      currentRace.system?.description?.value || "",
+      currentRace,
+    );
+    if ($race?.uuid !== raceUuid) return;
+    richHTML = nextRichHTML;
   }
 
   $: actorObject = $actor.toObject();

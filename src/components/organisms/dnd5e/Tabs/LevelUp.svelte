@@ -33,7 +33,8 @@ import {
   safeGetSetting,
   isSelectionAutomationEnabled,
   getSelectionAutomationValue,
-  getAdvancementEntryCount
+  getAdvancementEntryCount,
+  createSelectionRequestGuard,
 } from "~/src/helpers/Utility.js";
 
 import StandardTabLayout from "~/src/components/organisms/StandardTabLayout.svelte";
@@ -60,6 +61,9 @@ let
   mappedClassIndex = extractItemsFromPacksSync(packs, mapKeys),
   classAdvancementComponents = {}
 ;
+// Guards against out-of-order async loads when the user changes selection quickly.
+const levelUpClassSelectionGuard = createSelectionRequestGuard();
+const levelUpSubclassSelectionGuard = createSelectionRequestGuard();
 
 const showLevelPreviewDropdown = safeGetSetting(
   MODULE_ID,
@@ -202,6 +206,9 @@ const eventHandlers = {
     const isUnset = Boolean($selectedMultiClassUUID) && Boolean($newLevelValueForExistingClass);
     if(isUnset) return;
 
+    const isCurrent = levelUpClassSelectionGuard.begin();
+    levelUpSubclassSelectionGuard.invalidate();
+
     window.GAS.log.d('classKey', classKey)
     $levelUpClassObject = getters.getCharacterClass(classKey)
     window.GAS.log.d('classKey', classKey)
@@ -224,11 +231,17 @@ const eventHandlers = {
     $newLevelValueForExistingClass = $levelUpClassObject?.system?.levels + 1
     
     await tick();
+    if (!isCurrent()) return;
     subClassesIndex = await filters.getFilteredSubclassIndex();
+    if (!isCurrent()) return;
     window.GAS.log.d('[DEBUG] Loaded subclasses for existing class:', subClassesIndex);
     await tick();
+    if (!isCurrent()) return;
     importers.importClassAdvancements();
-    $levelUpRichHTML = await illuminatedDescription(html, $levelUpClassObject);
+    const descriptionHtml = $levelUpClassObject?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, $levelUpClassObject);
+    if (!isCurrent()) return;
+    $levelUpRichHTML = nextRichHTML;
   },
   /**
    * Handles cancellation of multiclass selection
@@ -236,6 +249,8 @@ const eventHandlers = {
    */
   clickCancel: async () => {
     if ($readOnlyTabs.includes('level-up')) return; // Freeze interactions when read-only
+    levelUpClassSelectionGuard.invalidate();
+    levelUpSubclassSelectionGuard.invalidate();
     $selectedMultiClassUUID = false
     classValue = null
     $subClassUuidForLevelUp = null
@@ -277,12 +292,17 @@ const eventHandlers = {
    */
   selectMultiClassHandler: async (option) => {
     if ($readOnlyTabs.includes('level-up')) return; // Freeze interactions when read-only
+    const isCurrent = levelUpClassSelectionGuard.begin();
+    levelUpSubclassSelectionGuard.invalidate();
+
     $subClassUuidForLevelUp = null;
     $levelUpSubClassObject = null;
     subclassValue = null;
     richSubClassHTML = "";
     window.GAS.log.d('option', option)
-    $levelUpClassObject = await fromUuid(option);
+    const selectedClass = await fromUuid(option);
+    if (!isCurrent()) return;
+    $levelUpClassObject = selectedClass;
     window.GAS.log.d('levelUpClassObject', $levelUpClassObject)
     $selectedMultiClassUUID = option;
     $classUuidForLevelUp = option;
@@ -292,11 +312,17 @@ const eventHandlers = {
     
     
     await tick();
+    if (!isCurrent()) return;
     subClassesIndex = await filters.getFilteredSubclassIndex();
+    if (!isCurrent()) return;
     window.GAS.log.d('[DEBUG] Loaded subclasses for multiclass:', subClassesIndex);
     await tick();
+    if (!isCurrent()) return;
     importers.importClassAdvancements();
-    $levelUpRichHTML = await illuminatedDescription(html, $levelUpClassObject);
+    const descriptionHtml = selectedClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, selectedClass);
+    if (!isCurrent()) return;
+    $levelUpRichHTML = nextRichHTML;
 
     Hooks.call('gas.richhtmlReady', $levelUpRichHTML);
 
@@ -309,16 +335,23 @@ const eventHandlers = {
    */
   selectSubClassHandler: async (option) => {
     if ($readOnlyTabs.includes('level-up')) return; // Freeze interactions when read-only
+    const isCurrent = levelUpSubclassSelectionGuard.begin();
     $subClassUuidForLevelUp = option.value ?? option ?? null;
-    $levelUpSubClassObject = await fromUuid($subClassUuidForLevelUp);
+    const selectedSubClass = await fromUuid($subClassUuidForLevelUp);
+    if (!isCurrent()) return;
+    $levelUpSubClassObject = selectedSubClass;
     subclassValue = $subClassUuidForLevelUp;
     // window.GAS.log.d('$subClassUuidForLevelUp', $subClassUuidForLevelUp)
     await tick();
+    if (!isCurrent()) return;
     importers.importSubClassAdvancements();
-    richSubClassHTML = await illuminatedDescription(
-      $levelUpSubClassObject?.system?.description?.value,
-      $levelUpSubClassObject
+    const descriptionHtml = selectedSubClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(
+      descriptionHtml,
+      selectedSubClass
     );
+    if (!isCurrent()) return;
+    richSubClassHTML = nextRichHTML;
     $levelUpPreAdvancementSelections.subClass = $subClassUuidForLevelUp;
   }
 }
