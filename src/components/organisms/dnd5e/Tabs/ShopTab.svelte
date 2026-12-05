@@ -135,6 +135,11 @@
       if (!cartItem) return;
 
       const quantityStep = Number(cartItem.itemData?.system?.quantity) || 1;
+      if (direction > 0 && !isItemAffordable(cartItem.itemData)) {
+        ui.notifications?.warn(t('Shop.TooExpensive'));
+        return;
+      }
+
       updateItemQuantity(itemId, cartItem.quantity + (direction * quantityStep));
     } catch(error) {
       console.error("Error changing item quantity:", error);
@@ -262,7 +267,6 @@
               </div>
               <div class="cart-item-subdetails">
                 <span class="cart-item-price">{cartItem.price.value} {cartItem.price.denomination}</span>
-                <span class="quantity-display">×{cartItem.quantity}</span>
               </div>
             </div>
             <div class="cart-item-col3">
@@ -281,8 +285,9 @@
                 <button
                   type="button"
                   class="quantity-btn"
+                  class:unaffordable-add={!isItemAffordable(cartItem.item)}
                   on:click|preventDefault={() => changeItemQuantity(cartItem.id, 1)}
-                  disabled={isDisabled}
+                  disabled={isDisabled || !isItemAffordable(cartItem.item)}
                   aria-label={`${t('AltText.Increase')} ${cartItem.item.name}`}
                   title={`${t('AltText.Increase')} ${cartItem.item.name}`}
                 >
