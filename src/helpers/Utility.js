@@ -45,6 +45,24 @@ export function advancementEntriesToArray(advancement) {
   }
 }
 
+/**
+ * Monotonic token guard so only the latest async selection commits UI/store updates.
+ * Prevents out-of-order fromUuid / enrichHTML results when dropdowns change quickly (#298).
+ * @returns {{ begin: () => () => boolean, invalidate: () => void }}
+ */
+export function createSelectionRequestGuard() {
+  let token = 0;
+  return {
+    begin() {
+      const current = ++token;
+      return () => current === token;
+    },
+    invalidate() {
+      token += 1;
+    },
+  };
+}
+
   /**
    * Get the current items from the actor in the correct format
    */
@@ -477,10 +495,21 @@ export function extractItemsFromPacksSync(packs, keys) {
     entries = filterPackForDTPackItems(pack, entries);
     window.GAS?.log?.d?.('entries post', entries);
     let packItems = extractMapIteratorObjectProperties(entries, keys);
+    
+    // Strip source book identifiers from the label (e.g., "(TCR)", "[GMO]", ", Tasha's")
+    const cleanLabel = (labelText) => {
+      if (!labelText) return labelText;
+      return labelText
+        .replace(/\s*[\(\[]([\w\s]+)[\)\]]/g, '')  // Remove (XXX), [XXX], etc.
+        .replace(/,\s*[A-Z][a-z'.-]+(?:['\-][a-z]+)*/g, '') // Remove ", BookName" pattern
+        .trim()
+        .replace(/\s+/g, ' ');                       // Normalize whitespace
+    };
+
     packItems = packItems.map(item => ({
       ...item,
-      label: item.label,
-      compoundLabel: `[${pack.metadata.label}] ${item.label}`,
+      label: cleanLabel(item.label),
+      compoundLabel: `[${pack.metadata.label}] ${cleanLabel(item.label)}`,
       packName: pack.metadata.name,
       packId: pack.metadata.id,
       packLabel: pack.metadata.label,

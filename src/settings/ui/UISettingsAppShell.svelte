@@ -70,16 +70,6 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
           label
             input(
               type="checkbox"
-              bind:checked="{hideLeftSidebar}"
-            )
-            span {game.i18n.localize('GAS.Setting.HideLeftSidebar.Name')}
-          p.hint {game.i18n.localize('GAS.Setting.HideLeftSidebar.Hint')}
-
-
-        .setting-item
-          label
-            input(
-              type="checkbox"
               bind:checked="{showLevelPreviewDropdown}"
             )
             span {game.i18n.localize('GAS.Setting.ShowLevelPreviewDropdown.Name')}
@@ -141,7 +131,6 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   let illuminatedDescription = safeGetSetting(MODULE_ID, 'illuminatedDescription', true);
   let illuminatedWidth = safeGetSetting(MODULE_ID, 'illuminatedWidth', '100');
   let illuminatedHeight = safeGetSetting(MODULE_ID, 'illuminatedHeight', '100');
-  let hideLeftSidebar = safeGetSetting(MODULE_ID, 'hideLeftSidebar', false);
   let showLevelPreviewDropdown = safeGetSetting(MODULE_ID, 'showLevelPreviewDropdown', false);
 
   async function saveSettings() {
@@ -154,8 +143,11 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
       await game.settings.set(MODULE_ID, 'illuminatedDescription', illuminatedDescription);
       await game.settings.set(MODULE_ID, 'illuminatedWidth', illuminatedWidth);
       await game.settings.set(MODULE_ID, 'illuminatedHeight', illuminatedHeight);
-      await game.settings.set(MODULE_ID, 'hideLeftSidebar', hideLeftSidebar);
-      await game.settings.set(MODULE_ID, 'showLevelPreviewDropdown', showLevelPreviewDropdown);
+      await game.settings.set(
+        MODULE_ID,
+        'showLevelPreviewDropdown',
+        showLevelPreviewDropdown,
+      );
 
       ui.notifications.info('UI settings saved successfully');
       application.close();
@@ -251,6 +243,18 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
           font-size: 0.85rem
           color: #aaa
           font-style: italic
+
+        &.disabled
+          opacity: 0.7
+
+          label
+            cursor: not-allowed
+
+          input[type="checkbox"]
+            cursor: not-allowed
+
+          .disabled-hint
+            color: #d8b56a
 
   .settings-footer
     position: sticky

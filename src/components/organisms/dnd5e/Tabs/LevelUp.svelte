@@ -33,11 +33,12 @@ import {
   safeGetSetting,
   isSelectionAutomationEnabled,
   getSelectionAutomationValue,
-  getAdvancementEntryCount
+  getAdvancementEntryCount,
+  createSelectionRequestGuard,
 } from "~/src/helpers/Utility.js";
 
 import StandardTabLayout from "~/src/components/organisms/StandardTabLayout.svelte";
-import IconSelect from "~/src/components/atoms/select/IconSelect.svelte";
+import IconSelect from "./../../../molecules/select/IconSelect.svelte";
 import ClassLevelRow from "~/src/plugins/level-up/ClassLevelRow.svelte";
 import LeftColDetails from "~/src/plugins/level-up/LevelUpExistingClassLeftCol.svelte";
 
@@ -60,8 +61,25 @@ let
   mappedClassIndex = extractItemsFromPacksSync(packs, mapKeys),
   classAdvancementComponents = {}
 ;
+// Guards against out-of-order async loads when the user changes selection quickly.
+const levelUpClassSelectionGuard = createSelectionRequestGuard();
+const levelUpSubclassSelectionGuard = createSelectionRequestGuard();
 
-const hideLeftSidebar = safeGetSetting(MODULE_ID, 'hideLeftSidebar', false);
+const showLevelPreviewDropdown = safeGetSetting(
+  MODULE_ID,
+  'showLevelPreviewDropdown',
+  false,
+);
+
+// Two-panel layout is available once there's content to split between panels.
+// Without the preview setting, only split once a subclass has actually been picked.
+$: classSelected = Boolean($classUuidForLevelUp);
+$: isSubclassSelectVisible = Boolean($levelUpClassGetsSubclassThisLevel && subclasses.length);
+$: subClassSelected = Boolean($subClassUuidForLevelUp);
+$: canRenderTwoPanels = showLevelPreviewDropdown
+  ? classSelected
+  : classSelected && isSubclassSelectVisible && subClassSelected;
+$: singlePanel = !canRenderTwoPanels;
 
 
 window.GAS.log.d('[DEBUG] subClassesPacks:', subClassesPacks);
@@ -188,6 +206,9 @@ const eventHandlers = {
     const isUnset = Boolean($selectedMultiClassUUID) && Boolean($newLevelValueForExistingClass);
     if(isUnset) return;
 
+    const isCurrent = levelUpClassSelectionGuard.begin();
+    levelUpSubclassSelectionGuard.invalidate();
+
     window.GAS.log.d('classKey', classKey)
     $levelUpClassObject = getters.getCharacterClass(classKey)
     window.GAS.log.d('classKey', classKey)
@@ -210,11 +231,17 @@ const eventHandlers = {
     $newLevelValueForExistingClass = $levelUpClassObject?.system?.levels + 1
     
     await tick();
+    if (!isCurrent()) return;
     subClassesIndex = await filters.getFilteredSubclassIndex();
+    if (!isCurrent()) return;
     window.GAS.log.d('[DEBUG] Loaded subclasses for existing class:', subClassesIndex);
     await tick();
+    if (!isCurrent()) return;
     importers.importClassAdvancements();
-    $levelUpRichHTML = await illuminatedDescription(html, $levelUpClassObject);
+    const descriptionHtml = $levelUpClassObject?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, $levelUpClassObject);
+    if (!isCurrent()) return;
+    $levelUpRichHTML = nextRichHTML;
   },
   /**
    * Handles cancellation of multiclass selection
@@ -222,6 +249,8 @@ const eventHandlers = {
    */
   clickCancel: async () => {
     if ($readOnlyTabs.includes('level-up')) return; // Freeze interactions when read-only
+    levelUpClassSelectionGuard.invalidate();
+    levelUpSubclassSelectionGuard.invalidate();
     $selectedMultiClassUUID = false
     classValue = null
     $subClassUuidForLevelUp = null
@@ -263,12 +292,17 @@ const eventHandlers = {
    */
   selectMultiClassHandler: async (option) => {
     if ($readOnlyTabs.includes('level-up')) return; // Freeze interactions when read-only
+    const isCurrent = levelUpClassSelectionGuard.begin();
+    levelUpSubclassSelectionGuard.invalidate();
+
     $subClassUuidForLevelUp = null;
     $levelUpSubClassObject = null;
     subclassValue = null;
     richSubClassHTML = "";
     window.GAS.log.d('option', option)
-    $levelUpClassObject = await fromUuid(option);
+    const selectedClass = await fromUuid(option);
+    if (!isCurrent()) return;
+    $levelUpClassObject = selectedClass;
     window.GAS.log.d('levelUpClassObject', $levelUpClassObject)
     $selectedMultiClassUUID = option;
     $classUuidForLevelUp = option;
@@ -278,11 +312,17 @@ const eventHandlers = {
     
     
     await tick();
+    if (!isCurrent()) return;
     subClassesIndex = await filters.getFilteredSubclassIndex();
+    if (!isCurrent()) return;
     window.GAS.log.d('[DEBUG] Loaded subclasses for multiclass:', subClassesIndex);
     await tick();
+    if (!isCurrent()) return;
     importers.importClassAdvancements();
-    $levelUpRichHTML = await illuminatedDescription(html, $levelUpClassObject);
+    const descriptionHtml = selectedClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, selectedClass);
+    if (!isCurrent()) return;
+    $levelUpRichHTML = nextRichHTML;
 
     Hooks.call('gas.richhtmlReady', $levelUpRichHTML);
 
@@ -295,16 +335,23 @@ const eventHandlers = {
    */
   selectSubClassHandler: async (option) => {
     if ($readOnlyTabs.includes('level-up')) return; // Freeze interactions when read-only
+    const isCurrent = levelUpSubclassSelectionGuard.begin();
     $subClassUuidForLevelUp = option.value ?? option ?? null;
-    $levelUpSubClassObject = await fromUuid($subClassUuidForLevelUp);
+    const selectedSubClass = await fromUuid($subClassUuidForLevelUp);
+    if (!isCurrent()) return;
+    $levelUpSubClassObject = selectedSubClass;
     subclassValue = $subClassUuidForLevelUp;
     // window.GAS.log.d('$subClassUuidForLevelUp', $subClassUuidForLevelUp)
     await tick();
+    if (!isCurrent()) return;
     importers.importSubClassAdvancements();
-    richSubClassHTML = await illuminatedDescription(
-      $levelUpSubClassObject?.system?.description?.value,
-      $levelUpSubClassObject
+    const descriptionHtml = selectedSubClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(
+      descriptionHtml,
+      selectedSubClass
     );
+    if (!isCurrent()) return;
+    richSubClassHTML = nextRichHTML;
     $levelUpPreAdvancementSelections.subClass = $subClassUuidForLevelUp;
   }
 }
@@ -319,13 +366,11 @@ $: shouldShowSubclassPreview = subclasses.length && $levelUpClassGetsSubclassThi
 $: classes = window.GAS.dnd5eVersion >= 4 ? $actor.classes : $actor._classes;
 $: classKeys = Object.keys(classes);
 $: html = $levelUpClassObject?.system?.description.value || "";
-// $: combinedHtml = $classUuidForLevelUp ? $levelUpRichHTML + (richSubClassHTML ? `<h1>${t('SubClass')}</h1>` + richSubClassHTML : '') : '';
 $: newLevel = $isNewMultiClassSelected ? 1 : $newLevelValueForExistingClass;
-$: if($classUuidForLevelUp) {
-  $levelUpCombinedHtml = $levelUpRichHTML + (richSubClassHTML ? `<h1>${t('SubClass')}</h1>` + richSubClassHTML : '')
-} else {
-  $levelUpCombinedHtml = '';
-}
+// Subclass content goes above class content when they share a single panel.
+$: wrappedSubClassHTML = richSubClassHTML ? `<div class="actor-studio-subclass">${richSubClassHTML}</div>` : '';
+$: combinedHtml = $classUuidForLevelUp ? `${wrappedSubClassHTML}${$levelUpRichHTML}` : '';
+$: $levelUpCombinedHtml = $levelUpRichHTML;
 /**
  * Filters available classes for multiclassing
  * Excludes classes the character already has and sorts alphabetically
@@ -422,7 +467,7 @@ onDestroy(() => {
 });
 </script>
 <template lang="pug">
-StandardTabLayout(title="{t('LevelUp.Title')}" showTitle="{false}" tabName="level-up" singlePanel="{hideLeftSidebar}")
+StandardTabLayout(title="{t('LevelUp.Title')}" showTitle="{false}" tabName="level-up" singlePanel="{singlePanel}" contentClass="{singlePanel ? 'class-tab-single-panel' : ''}")
   div(slot="left")
     +if("window.GAS.debug")
       //- pre classUuidForLevelUp {$classUuidForLevelUp}
@@ -488,33 +533,13 @@ StandardTabLayout(title="{t('LevelUp.Title')}" showTitle="{false}" tabName="leve
 
     +if("$classUuidForLevelUp")
       
-      h2.flexrow.mt-md {t('LevelUp.LevelAdvancements')}
+      +if("showLevelPreviewDropdown")
+        h2.flexrow.mt-md {t('LevelUp.LevelAdvancements')}
 
-      +if("subclasses.length && $levelUpClassGetsSubclassThisLevel")  
-        h3.left.mt-md {t('LevelUp.Subclass')}
-        +if("window.GAS.debug")
-          //- pre levelUpClassGetsSubclassThisLevel {$levelUpClassGetsSubclassThisLevel}
-        .flexrow
-          .flex0.required(class="{$levelUpSubClassObject ? '' : 'active'}") *
-          .flex3
-            IconSelect.icon-select.mb-md(active="{subClassProp}" options="{subclasses}" placeHolder="{subclassesPlaceholder}" handler="{eventHandlers.selectSubClassHandler}" id="subClass-select" bind:value="{subclassValue}" truncateWidth="17" disabled="{$isLevelUpAdvancementInProgress}")
-      +if("!subclasses.length && $levelUpClassGetsSubclassThisLevel")  
-        p
-          i.fas.fa-exclamation-triangle.icon(style="color: #ff6b6b;").left.mr-sm
-          | No subclasses available. Ask your GM to check compendium sources for subclasses are assigned in the settings.
-
-
-      //- pre subclasses {subclasses.length}
-      //- pre levelUpClassGetsSubclassThisLevel {$levelUpClassGetsSubclassThisLevel}
-      //- pre subclassLevelForLevelUp {$subclassLevelForLevelUp}
-      //- pre window.GAS.dnd5eVersion {window.GAS.dnd5eVersion}
-      //- pre window.GAS.dnd5eRules {window.GAS.dnd5eRules}
-      //- +if("selectedMultiClassUUID")
-
-      +if("!hideLeftSidebar")
+      +if("showLevelPreviewDropdown")
         LeftColDetails(classAdvancementArrayFiltered="{classAdvancementArrayFiltered}" level="{newLevel}" )
         
-        //- Subclass selection section
+        //- Subclass selection section (for 2014 rules or 2024 rules < version 4)
         +if("shouldShowSubclassPreview")
           ul.icon-list
             li.left
@@ -522,17 +547,32 @@ StandardTabLayout(title="{t('LevelUp.Title')}" showTitle="{false}" tabName="leve
                 .flex0.relative.image
                   img.icon(src="{`modules/${MODULE_ID}/assets/dnd5e/3.x/subclass.svg`}" alt="{t('AltText.Subclass')}")
                 .flex2 {t('SubClass')}
-      +if("hideLeftSidebar && $classUuidForLevelUp")
+
+      //- Subclass selection is required for classes that gain a subclass at this level.
+      //- Keep it independent from the optional advancement preview setting.
+      +if("$levelUpClassGetsSubclassThisLevel")
+        h3.left.mt-md {t('LevelUp.Subclass')}
+        +if("subclasses.length")
+          .flexrow
+            .flex0.required(class="{$levelUpSubClassObject ? '' : 'active'}") *
+            .flex3
+              IconSelect.icon-select.mb-md(active="{subClassProp}" options="{subclasses}" placeHolder="{subclassesPlaceholder}" handler="{eventHandlers.selectSubClassHandler}" id="subClass-select" bind:value="{subclassValue}" truncateWidth="17" disabled="{$isLevelUpAdvancementInProgress}")
+          +else()
+            p
+              i.fas.fa-exclamation-triangle.icon(style="color: #ff6b6b;").left.mr-sm
+              | No subclasses available. Ask your GM to check compendium sources for subclasses are assigned in the settings.
+
+      +if("singlePanel")
         .description-fill.mt-sm
-          +if("$levelUpSubClassObject")
-            | {@html richSubClassHTML}
-            +else()
-              | {@html $levelUpRichHTML}
+          | {@html combinedHtml}
+      +if("canRenderTwoPanels && richSubClassHTML")
+        .description-fill.mt-sm
+          | {@html wrappedSubClassHTML}
 
   div(slot="right")
     +if("$classUuidForLevelUp")
       h1 {$levelUpClassObject?.name || ''}
-    | {@html $levelUpCombinedHtml}
+    | {@html $levelUpRichHTML}
 </template>
 <style lang="sass" scoped>
   @use "../../../../../styles/Mixins.sass" as mixins
@@ -558,7 +598,19 @@ StandardTabLayout(title="{t('LevelUp.Title')}" showTitle="{false}" tabName="leve
     color: inherit
     font-size: 0.9375rem
     line-height: 1.5
+    word-wrap: break-word
+    word-break: break-word
 
   :global(.icon-select)
     position: relative
+
+  :global(.class-tab-single-panel .col-a)
+    flex: 1 1 100%
+    max-width: 100%
+    width: 100%
+
+  :global(.class-tab-single-panel .description-fill)
+    width: 100%
+    word-wrap: break-word
+    word-break: break-word
 </style>

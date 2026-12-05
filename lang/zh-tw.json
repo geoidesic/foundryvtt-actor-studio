@@ -365,11 +365,8 @@
       },
       "ShowLevelPreviewDropdown": {
         "Name": "Show Level Preview Dropdown (Race, Background, Class)",
-        "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters."}
-      ,
-      "HideLeftSidebar": {
-        "Name": "隱藏背景、種族與職業分頁的左側面板",
-        "Hint": "若啟用，會隱藏背景、種族與職業分頁的左側面板；下拉選單仍保留，空白區域改為顯示所選項目的說明。"
+        "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters.",
+      },
       },
       "CharacterCreationTabOrder": {
         "Name": "角色建立分頁順序",

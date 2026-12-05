@@ -13,6 +13,7 @@
     illuminatedDescription, safeGetSetting,
     isSelectionAutomationEnabled,
     getSelectionAutomationValue,
+    createSelectionRequestGuard,
   } from "~/src/helpers/Utility.js";
 
 
@@ -67,28 +68,18 @@
       "_id",
     ]),
     filteredClassIndex;
+  // Guards against out-of-order async loads when the user changes selection quickly.
+  const classSelectionGuard = createSelectionRequestGuard();
+  const subclassSelectionGuard = createSelectionRequestGuard();
 
   const showPackLabelInSelect = safeGetSetting(
     MODULE_ID,
     "showPackLabelInSelect",
     false
   );
-
-  const hideLevelPreview = safeGetSetting(
-    MODULE_ID,
-    "hideLevelPreview",
-    false
-  );
-
   const showLevelPreviewDropdown = safeGetSetting(
     MODULE_ID,
     "showLevelPreviewDropdown",
-    false
-  );
-
-  const hideLeftSidebar = safeGetSetting(
-    MODULE_ID,
-    "hideLeftSidebar",
     false
   );
 
@@ -148,6 +139,10 @@
   };
 
   const handleSelectClass = async (option) => {
+    const isCurrent = classSelectionGuard.begin();
+    // Invalidate any in-flight subclass loads when the class changes.
+    subclassSelectionGuard.invalidate();
+
     // Reset workflow state when class changes
     const fsm = window.GAS?.workflowFSM;
     if (fsm) {
@@ -167,10 +162,8 @@
     goldRoll.set(0);
 
     const selectedClass = await fromUuid(option);
+    if (!isCurrent()) return;
     window.GAS.log.d('handleSelectClass', selectedClass);
-
-
-
 
     $characterClass = selectedClass;
     selectedCharacterClass = option;
@@ -181,12 +174,16 @@
     clearEquipmentSelections();
 
     await tick();
+    if (!isCurrent()) return;
     subClassesIndex = await getFilteredSubclassIndex();
+    if (!isCurrent()) return;
     $subClassesForClass = subClassesIndex;
     // window.GAS.log.d('subClassesForClass', $subClassesForClass);
 
     await tick();
+    if (!isCurrent()) return;
     await importClassAdvancements();
+    if (!isCurrent()) return;
     await updateClassRichHTML();
   };
 
@@ -195,8 +192,12 @@
       richHTML = "";
       return;
     }
-    const descriptionHtml = $characterClass?.system?.description?.value || "";
-    richHTML = await illuminatedDescription(descriptionHtml, $characterClass);
+    const currentClass = $characterClass;
+    const classUuid = currentClass.uuid;
+    const descriptionHtml = currentClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(descriptionHtml, currentClass);
+    if ($characterClass?.uuid !== classUuid) return;
+    richHTML = nextRichHTML;
     Hooks.call("gas.richhtmlReady", richHTML);
   }
 
@@ -221,19 +222,26 @@
   };
 
   const handleSelectSubClass = async (option) => {
+    const isCurrent = subclassSelectionGuard.begin();
     const selectedSubClass = await fromUuid(option);
+    if (!isCurrent()) return;
+
     $characterSubClass = selectedSubClass;
     activeSubClass = option;
     if(!subclassValue) {
       subclassValue = option;
     }
     await tick();
+    if (!isCurrent()) return;
     importClassAdvancements();
     importSubClassAdvancements();
-    richSubClassHTML = await illuminatedDescription(
-      $characterSubClass.system.description.value,
-      $characterSubClass,
+    const descriptionHtml = selectedSubClass?.system?.description?.value || "";
+    const nextRichHTML = await illuminatedDescription(
+      descriptionHtml,
+      selectedSubClass,
     );
+    if (!isCurrent()) return;
+    richSubClassHTML = nextRichHTML;
   };
 
   const importSubClassAdvancements = async () => {
@@ -283,7 +291,7 @@
   }
 
 
-  $: subClassHeader = hideLeftSidebar ? `<h1>${t("SubClass")}</h1>` : "";
+  $: subClassHeader = "";
 
   $: showSubclassSelect = $characterClass && subclasses.length && subClassLevel == 1;
 
@@ -331,7 +339,8 @@
   $: isSubclassSelectVisible = Boolean(showSubclassSelect);
   $: subClassSelected = Boolean($characterSubClass);
   $: canRenderTwoPanels =
-    !hideLeftSidebar && classSelected && isSubclassSelectVisible && subClassSelected;
+    showLevelPreviewDropdown ? classSelected : 
+    classSelected && isSubclassSelectVisible && subClassSelected;
   $: singlePanel = !canRenderTwoPanels;
 
 
@@ -355,7 +364,7 @@
 </script>
 
 <template lang="pug">
-StandardTabLayout(title="{t('Tabs.Classes.Title')}" showTitle="{true}" tabName="class" singlePanel="{singlePanel}" contentClass="{hideLeftSidebar ? 'class-tab-single-panel' : ''}")
+StandardTabLayout(title="{t('Tabs.Classes.Title')}" showTitle="{true}" tabName="class" singlePanel="{singlePanel}" contentClass="{singlePanel ? 'class-tab-single-panel' : ''}")
   div(slot="left")
     .class-tab-selects
       ClassSelector(
@@ -403,7 +412,6 @@ StandardTabLayout(title="{t('Tabs.Classes.Title')}" showTitle="{true}" tabName="
               expanded="{subClassAdvancementExpanded}"
               on:toggle="{toggleSubClassAdvancements}"
             )
-              span(slot="right").badge.right.inset.ml-sm.mb-xs {t('Level')} {$level}
             +if("subClassAdvancementExpanded")
               AdvancementIconList(advancements="{subClassAdvancementArrayFiltered}" components="{subClassAdvancementComponents}" tooltipLocked="{true}")
   div(slot="right")
