@@ -196,6 +196,10 @@
         "Name": "Force Take Average Hit Points",
         "Hint": "When enabled, Actor Studio will force the Take Average option during level-up hit point advancements."
       },
+      "autoSkipNonChoiceAdvancements": {
+        "Name": "Auto-Skip Non-Choice Advancements",
+        "Hint": "When enabled, Actor Studio automatically advances through advancement steps that do not require a player choice (for example Scale Value or fixed Item Grants). Steps with selectable options are left for the player. Off by default."
+      },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "Disable other Create Actor button",
         "Hint": "Prevents players from creating actors using the standard Create Actor button. Only Actor Studio will be available."

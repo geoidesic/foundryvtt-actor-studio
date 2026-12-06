@@ -196,6 +196,10 @@
         "Name": "強制選擇平均生命值",
         "Hint": "啟用後，在升級生命值獎勵時會強制選擇「取平均值」。"
       },
+      "autoSkipNonChoiceAdvancements": {
+        "Name": "自動略過無選擇升級特性",
+        "Hint": "啟用後，Actor Studio 會自動略過不需玩家選擇的升級特性步驟（例如數值縮放或固定物品授予）。仍有可選項的步驟會留給玩家。預設關閉。"
+      },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "停用其他建立角色按鈕",
         "Hint": "防止玩家使用標準的建立角色按鈕。僅允許使用 Actor Studio。"

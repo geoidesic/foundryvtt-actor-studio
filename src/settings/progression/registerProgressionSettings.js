@@ -59,6 +59,15 @@ export function registerProgressionSettings() {
     default: false
   });
 
+  game.settings.register(MODULE_ID, 'autoSkipNonChoiceAdvancements', {
+    name: game.i18n.localize('GAS.Setting.autoSkipNonChoiceAdvancements.Name'),
+    hint: game.i18n.localize('GAS.Setting.autoSkipNonChoiceAdvancements.Hint'),
+    scope: 'world',
+    config: false,
+    type: Boolean,
+    default: false
+  });
+
   game.settings.register(MODULE_ID, 'advancementCaptureTimerThreshold', {
     name: game.i18n.localize('GAS.Setting.AdvancementCaptureTimerThreshold.Name'),
     hint: game.i18n.localize('GAS.Setting.AdvancementCaptureTimerThreshold.Hint'),
