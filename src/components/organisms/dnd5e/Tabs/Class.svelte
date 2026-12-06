@@ -14,6 +14,7 @@
     isSelectionAutomationEnabled,
     getSelectionAutomationValue,
     createSelectionRequestGuard,
+    canCommitSelectionWrite,
   } from "~/src/helpers/Utility.js";
 
 
@@ -143,6 +144,10 @@
     // Invalidate any in-flight subclass loads when the class changes.
     subclassSelectionGuard.invalidate();
 
+    // Dropdown updates immediately; keep local value in sync for reactive write guards.
+    classValue = option;
+    selectedCharacterClass = option;
+
     // Reset workflow state when class changes
     const fsm = window.GAS?.workflowFSM;
     if (fsm) {
@@ -166,10 +171,6 @@
     window.GAS.log.d('handleSelectClass', selectedClass);
 
     $characterClass = selectedClass;
-    selectedCharacterClass = option;
-    if(!classValue) {
-      classValue = option;
-    }
 
     clearEquipmentSelections();
 
@@ -194,9 +195,12 @@
     }
     const currentClass = $characterClass;
     const classUuid = currentClass.uuid;
+    // `classValue` is the pending dropdown selection; skip if user already picked another class.
+    if (!canCommitSelectionWrite(classUuid, classValue)) return;
     const descriptionHtml = currentClass?.system?.description?.value || "";
     const nextRichHTML = await illuminatedDescription(descriptionHtml, currentClass);
     if ($characterClass?.uuid !== classUuid) return;
+    if (!canCommitSelectionWrite(classUuid, classValue)) return;
     richHTML = nextRichHTML;
     Hooks.call("gas.richhtmlReady", richHTML);
   }

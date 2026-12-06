@@ -20,6 +20,7 @@
     },
     "Notification": {
       "CompendiumSourcesCleaned": "Actor Studio hat einige Kompendiumsquellen für {type} bereinigt. <a class='gas-open-sources' href='#'>Quellen öffnen</a>, um die Änderungen zu überprüfen und zu speichern.",
+      "CompendiumSourcesCleanedPersisted": "Actor Studio hat nicht verfügbare Pakete für {type} entfernt und die Quellen gespeichert. <a class='gas-open-sources' href='#'>Quellen prüfen</a>.",
       "SettingsSaved": "Einstellungen erfolgreich gespeichert.",
       "SettingsSaveFailed": "Einstellungen konnten nicht gespeichert werden. Bitte versuche es erneut."
     },
@@ -194,6 +195,10 @@
       "forceTakeAverageHitPoints": {
         "Name": "Durchschnittliche Trefferpunkte erzwingen",
         "Hint": "Wenn aktiviert, erzwingt Actor Studio beim Stufenaufstieg der Trefferpunkte die Option „Durchschnitt nehmen“."
+      },
+      "autoSkipNonChoiceAdvancements": {
+        "Name": "Auswahlfreie Weiterentwicklungen überspringen",
+        "Hint": "Wenn aktiviert, überspringt Actor Studio automatisch Weiterentwicklungsschritte ohne Spielerauswahl (z. B. Skalenwerte oder feste Item-Grants). Schritte mit auswählbaren Optionen bleiben beim Spieler. Standardmäßig aus."
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "Andere „Akteur erstellen“-Schaltfläche deaktivieren",
@@ -605,6 +610,7 @@
       "Roll": "Würfeln",
       "Increase": "Erhöhen",
       "Decrease": "Verringern",
+      "Remove": "Entfernen",
       "Subclass": "Unterklasse"
     },
     "Spells": {

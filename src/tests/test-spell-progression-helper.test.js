@@ -64,6 +64,108 @@ describe('spellProgression helper', () => {
     });
   });
 
+  it('treats ScaleValue Spells Known "All" as hasAllSpells (issue #296)', () => {
+    const classItem = {
+      system: {
+        advancement: [
+          { type: 'ScaleValue', title: 'Cantrips Known', level: 1, value: 2 },
+          {
+            type: 'ScaleValue',
+            title: 'Spells Known',
+            level: 1,
+            configuration: {
+              scale: {
+                '1': { value: 'all' },
+                '2': { value: 'All' },
+                '3': { value: 'ALL' }
+              }
+            }
+          }
+        ]
+      }
+    };
+
+    const level1 = getSpellLimitsForClassLevel({
+      classIdentifier: 'artificer',
+      classItem,
+      level: 1,
+      rulesVersion: '2024'
+    });
+
+    // Must not fall back to spellsKnown.json numeric artificer count.
+    expect(level1).toEqual({
+      cantrips: 2,
+      spells: 0,
+      hasAllSpells: true
+    });
+  });
+
+  it('treats levels-array Spells Known "All" as hasAllSpells', () => {
+    const classItem = {
+      system: {
+        advancement: [
+          { type: 'ScaleValue', title: 'Cantrips Known', level: 1, levels: [3, 3] },
+          { type: 'ScaleValue', title: 'Spells Known', level: 1, levels: ['All', 'All'] }
+        ]
+      }
+    };
+
+    const limits = getSpellLimitsForClassLevel({
+      classIdentifier: 'my-cleric-like',
+      classItem,
+      level: 1,
+      rulesVersion: '2014'
+    });
+    const delta = getSpellDeltaForClassLevel({
+      classIdentifier: 'my-cleric-like',
+      classItem,
+      oldLevel: 1,
+      newLevel: 2,
+      rulesVersion: '2014'
+    });
+
+    expect(limits).toEqual({
+      cantrips: 3,
+      spells: 0,
+      hasAllSpells: true
+    });
+    expect(delta).toEqual({
+      cantrips: 0,
+      spells: 0,
+      hasAllSpells: true
+    });
+  });
+
+  it('keeps numeric Spells Known ScaleValues working when All is not used', () => {
+    const classItem = {
+      system: {
+        advancement: [
+          {
+            type: 'ScaleValue',
+            title: 'Spells Known',
+            configuration: {
+              scale: {
+                '1': { value: 4 },
+                '2': { value: 5 }
+              }
+            }
+          }
+        ]
+      }
+    };
+
+    expect(getSpellLimitsForClassLevel({
+      classIdentifier: 'custom-bard',
+      classItem,
+      level: 1,
+      rulesVersion: '2014'
+    })).toEqual({
+      cantrips: 0,
+      spells: 4,
+      hasAllSpells: false
+    });
+  });
+
   it('calculates level-up deltas from ScaleValue progression', () => {
     const classItem = {
       system: {
@@ -273,6 +375,37 @@ describe('spellProgression helper', () => {
 
     expect(level1?.cantrips).toBe(3);
     expect(level4?.cantrips).toBe(4);
+  });
+
+  it('reads Map-based Spells Known "all" strings (dnd5e Anything scale type)', () => {
+    const scale = new Map([
+      [1, 'all'],
+      [2, 'all']
+    ]);
+    const classItem = {
+      system: {
+        advancement: [
+          { type: 'ScaleValue', title: 'Cantrips Known', level: 1, value: 2 },
+          {
+            type: 'ScaleValue',
+            title: 'Spells Known',
+            level: 1,
+            configuration: { scale }
+          }
+        ]
+      }
+    };
+
+    expect(getSpellLimitsForClassLevel({
+      classIdentifier: 'artificer',
+      classItem,
+      level: 1,
+      rulesVersion: '2024'
+    })).toEqual({
+      cantrips: 2,
+      spells: 0,
+      hasAllSpells: true
+    });
   });
 
   it('uses prepared-spell advancement for 2024 sorcerer when spells-known advancement is absent', () => {

@@ -14,6 +14,7 @@
     getSelectionAutomationValue,
     getDndRulesVersion,
     createSelectionRequestGuard,
+    canCommitSelectionWrite,
   } from "~/src/helpers/Utility.js";
   import { safeGetSetting } from '~/src/helpers/Utility';
   import { getContext, onDestroy, onMount, tick } from "svelte";
@@ -82,14 +83,14 @@
 
   async function selectRaceHandler(option) {
     const isCurrent = raceSelectionGuard.begin();
+    // Dropdown updates immediately; keep local value in sync for reactive write guards.
+    value = option;
+    active = option;
+
     const selectedRace = await fromUuid(option);
     if (!isCurrent()) return;
 
     $race = selectedRace;
-    active = option;
-    if(!value) {
-      value = option;
-    }
     
     const advancements = getAdvancements(selectedRace);
     await importAdvancements(advancements);
@@ -120,14 +121,18 @@
     if (!$race) return;
     const currentRace = $race;
     const raceUuid = currentRace.uuid;
+    // `value` is the pending dropdown selection; skip if user already picked another race.
+    if (!canCommitSelectionWrite(raceUuid, value)) return;
     const advancements = getAdvancements(currentRace);
     await importAdvancements(advancements);
     if ($race?.uuid !== raceUuid) return;
+    if (!canCommitSelectionWrite(raceUuid, value)) return;
     const nextRichHTML = await illuminatedDescription(
       currentRace.system?.description?.value || "",
       currentRace,
     );
     if ($race?.uuid !== raceUuid) return;
+    if (!canCommitSelectionWrite(raceUuid, value)) return;
     richHTML = nextRichHTML;
   }
 

@@ -31,9 +31,10 @@ export class PurchaseHandler {
   // from other modules are handled correctly, with a hardcoded fallback.
   static getDenominationMultiplier(denomination) {
     const currencyConfig = CONFIG?.DND5E?.currencies?.[denomination];
-    if (currencyConfig?.conversion !== undefined) {
-      // conversion is in gold-piece units (e.g. cp=0.01, sp=0.1, gp=1, pp=10)
-      return currencyConfig.conversion * 100;
+    if (currencyConfig?.conversion) {
+      // dnd5e: conversion = how many of this coin equal 1 GP
+      // (cp=100, sp=10, ep=2, gp=1, pp=0.1). Copper-per-coin = 100 / conversion.
+      return 100 / currencyConfig.conversion;
     }
     switch (denomination) {
       case 'gp': return 100;

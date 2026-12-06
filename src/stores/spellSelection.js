@@ -4,6 +4,13 @@ import { getPacksFromSettings, extractItemsFromPacksAsync, advancementEntriesToA
 import { readOnlyTabs, characterClass, characterSubClass, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, classUuidForLevelUp } from '~/src/stores/index';
 import { determineSpellListClass, parseSpellcastingFromDescription } from '~/src/helpers/LevelUpStateMachine';
 import { collectTcrSpellClassUuids } from '~/src/helpers/tcrSpellClassUuids';
+import {
+  collectModuleSpellListPageUuids,
+  isSpellAllowedByListMembership,
+  isSpellAvailableToClassIdentifiers,
+  resolveSpellListMembership,
+  spellHasClassAssignment as spellHasClassAssignmentFromLists
+} from '~/src/helpers/spellListJournalFilter';
 import DTPlugin from '~/src/plugins/donation-tracker';
 import { getSpellLimitsForClassLevel, getSpellDeltaForClassLevel } from '~/src/helpers/spellProgression';
 
@@ -92,28 +99,10 @@ function filterDocumentsByDT(pack, documents) {
 /**
  * True if the spell document has any class-list assignment (SRD / official-style).
  * Homebrew spells often omit this metadata; those should not be filtered out by class.
+ * On dnd5e 6.x this is usually registry-backed (`system.spellLists` / forSpell).
  */
 function spellHasClassAssignment(doc) {
-  try {
-    const lc = doc.labels?.classes;
-    if (lc != null) {
-      if (Array.isArray(lc)) return lc.length > 0;
-      if (String(lc).trim() !== '') return true;
-    }
-
-    const sc = doc.system?.classes;
-    if (sc) {
-      if (typeof sc === 'object' && sc.value != null && String(sc.value).trim() !== '') return true;
-      if (typeof sc === 'string' && sc.trim() !== '') return true;
-    }
-
-    const lazy = doc._lazy?.classes;
-    if (lazy && typeof lazy === 'object' && Object.keys(lazy).length > 0) return true;
-
-    return false;
-  } catch (e) {
-    return false;
-  }
+  return spellHasClassAssignmentFromLists(doc);
 }
 
 function isCustomSpellListFilteringEnabled() {
@@ -1060,6 +1049,40 @@ export async function loadAvailableSpells(characterClassName = null) {
 
     let allSpells = [];
 
+    // Wait for dnd5e registries (spell lists) when available — critical on v5/v6
+    // where class membership is registry-backed rather than stored on the spell.
+    try {
+      if (globalThis.dnd5e?.registry?.ready) {
+        await globalThis.dnd5e.registry.ready;
+      }
+    } catch (error) {
+      window.GAS.log.w('[SPELLS] Failed waiting for dnd5e registry ready:', error);
+    }
+
+    // Resolve class spell-list membership once (registry + module journal pages).
+    // Used by both modern (v4+) and legacy (v3 + PHB) filtering paths.
+    let spellListMembership = null;
+    if (characterClassName) {
+      const hasTCRModule = typeof game !== 'undefined' && game.modules?.get('tcr-main-module')?.active;
+      // TCR uses its own flag-based UUID matching on v3; skip journal/registry there.
+      if (!(hasTCRModule && !(window.GAS?.dnd5eVersion >= 4))) {
+        try {
+          spellListMembership = await resolveSpellListMembership({
+            classIdentifiers: characterClassName,
+            pageUuids: collectModuleSpellListPageUuids()
+          });
+          window.GAS.log.d('[SPELLS DEBUG] spell-list membership:', {
+            classIdentifiers: characterClassName,
+            hasLists: spellListMembership?.hasLists,
+            allowedCount: spellListMembership?.allowedUuids?.size || 0,
+            listedCount: spellListMembership?.allListedUuids?.size || 0
+          });
+        } catch (error) {
+          window.GAS.log.w('[SPELLS] Failed to resolve spell-list membership:', error);
+        }
+      }
+    }
+
     for (const pack of packs) {
       // window.GAS.log.d('[SPELLS DEBUG] Processing pack:', pack.collection);
 
@@ -1079,112 +1102,16 @@ export async function loadAvailableSpells(characterClassName = null) {
           const filteredSpells = [];
 
           // Filter by class and convert to our format
+          const includeUnassigned = isCustomSpellListFilteringEnabled();
           for (const doc of allDocs) {
             if (doc.type === "spell") {
-              // window.GAS.log.d(`[SPELLS DEBUG] Checking spell: ${doc.name}`);
-              // Check multiple possible locations for class information
-              let spellClasses = null;
-              let availableToClass = false;
-
-              // Custom compendium spells often have no labels.classes / system.classes — include them for any class
-              if (isCustomSpellListFilteringEnabled() && !spellHasClassAssignment(doc)) {
-                availableToClass = true;
-              }
-
-              // Check each of the character's spell list classes
-              for (const className of classNamesToCheck) {
-                if (availableToClass) break; // Already matched (e.g. unrestricted homebrew) or found a match
-
-                // Check doc.labels.classes (2024 style)
-                if (doc.labels?.classes) {
-                  spellClasses = doc.labels.classes;
-                  if (typeof spellClasses === 'string') {
-                    availableToClass = spellClasses.includes(className) ||
-                      spellClasses.toLowerCase().includes(className.toLowerCase()) ||
-                      spellClasses.trim().length === 0;
-                  } else if (Array.isArray(spellClasses)) {
-                    // labels.classes is sometimes an array of class names
-                    availableToClass = spellClasses.some(s => typeof s === 'string' && (
-                      s === className ||
-                      s.toLowerCase() === className.toLowerCase() ||
-                      s.toLowerCase().includes(className.toLowerCase())
-                    ));
-                  }
-                  // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] labels.classes found: ${JSON.stringify(spellClasses)}, checking ${className}, availableToClass: ${availableToClass}`);
-                }
-
-                // Check doc.system.classes (potential 2014 style)
-                if (!availableToClass && doc.system?.classes) {
-                  const systemClasses = doc.system.classes;
-                  if (typeof systemClasses === 'object' && systemClasses.value) {
-                    spellClasses = systemClasses.value;
-                    availableToClass = typeof spellClasses === 'string'
-                      ? spellClasses.includes(className) ||
-                      spellClasses.toLowerCase().includes(className.toLowerCase()) ||
-                      spellClasses.trim().length === 0
-                      : false;
-                    // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] system.classes.value found: ${spellClasses}, checking ${className}, availableToClass: ${availableToClass}`);
-                  } else {
-                    // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] system.classes present but value missing or not object`);
-                    window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] system.classes present but value missing or not object`);
-                  }
-                  }
-                // If still not available, check for lazy-loaded class items directly (some compendia store class refs under _lazy)
-                if (!availableToClass && doc._lazy?.classes) {
-                  try {
-                    const lazyClasses = doc._lazy.classes;
-                    // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] _lazy.classes present, keys=${Object.keys(lazyClasses).slice(0, 5).join(',')}`);
-                    if (typeof lazyClasses === 'object') {
-                      const keys = Object.keys(lazyClasses);
-                      // Quick key match (slug keys like 'bard')
-                      if (keys.some(k => k.toLowerCase() === className.toLowerCase() || k.toLowerCase().includes(className.toLowerCase()))) {
-                        availableToClass = true;
-                        spellClasses = keys.join(', ');
-                      } else {
-                        // Inspect values (ItemDocuments or prototypes)
-                        for (const val of Object.values(lazyClasses)) {
-                          // Handle Item-like shapes (Item5e) where type==='class' and system.identifier exists
-                          const valType = val?.type || val?.constructor?.name || '';
-                          const identifier = val?.system?.identifier || val?.system?.id || '';
-                          const candidateName = val?.name || val?.system?.name || '';
-
-                          // Exact slug/identifier match (most robust)
-                          if (identifier && identifier.toLowerCase() === className.toLowerCase()) {
-                            availableToClass = true;
-                            spellClasses = identifier;
-                            break;
-                          }
-
-                          // If the lazy value is an Item5e class descriptor, check its type and name
-                          if (valType === 'class' || valType.toLowerCase().includes('class')) {
-                            if (typeof candidateName === 'string' && candidateName.toLowerCase() === className.toLowerCase()) {
-                              availableToClass = true;
-                              spellClasses = candidateName;
-                              break;
-                            }
-                            if (typeof candidateName === 'string' && candidateName.toLowerCase().includes(className.toLowerCase())) {
-                              availableToClass = true;
-                              spellClasses = candidateName;
-                              break;
-                            }
-                          }
-
-                          // Fallback: substring match on identifier or name
-                          if ((typeof identifier === 'string' && identifier.toLowerCase().includes(className.toLowerCase())) ||
-                            (typeof candidateName === 'string' && candidateName.toLowerCase().includes(className.toLowerCase()))) {
-                            availableToClass = true;
-                            spellClasses = identifier || candidateName;
-                            break;
-                          }
-                        }
-                      }
-                      // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] _lazy.classes resolved: ${spellClasses}, checking ${className}, availableToClass=${availableToClass}`);
-                    }
-                  } catch (e) {
-                    // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] Error inspecting _lazy.classes: ${e}`);
-                  }
-                }
-              } // End of classNamesToCheck loop
+              // dnd5e 6.x: class membership lives in the spell-list registry.
+              // Falling back to empty labels.classes + "include unassigned" was
+              // incorrectly treating every official spell as homebrew.
+              const availableToClass = isSpellAvailableToClassIdentifiers(doc, classNamesToCheck, {
+                membership: spellListMembership,
+                includeUnassigned
+              });
 
               if (availableToClass) {
                 // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] Spell is available to class: ${characterClassName}`);
@@ -1341,45 +1268,56 @@ export async function loadAvailableSpells(characterClassName = null) {
             window.GAS.log.d(`[SPELLS DEBUG] tcr-main-module: filtered ${filteredSpells.length} spells from ${pack.collection}`);
 
           } else {
-            // D&D 5e v3.x without tcr-main-module – NO CLASS FILTERING
-            // (class data doesn't exist on spells in this version)
-            // window.GAS.log.d('[SPELLS DEBUG] Skipping class filtering for D&D 5e v3.x (class data not available on spells)');
-
-            // Load documents to respect user permissions
+            // D&D 5e v3.x without tcr-main-module.
+            // Spells themselves usually lack class labels, but PHB / other modules
+            // still provide class spell lists as JournalEntryPage documents.
             const allDocs = await pack.getDocuments();
-
-            // Filter by donation tracker permissions
             const dtFilteredDocs = filterDocumentsByDT(pack, allDocs);
             window.GAS.log.d(`[SPELLS DEBUG] D&D 5e v3.x: after DT filtering ${dtFilteredDocs.length} documents from ${pack.collection}`);
 
-            const spells = dtFilteredDocs
-              .filter(doc => doc.type === "spell")
-              .map(doc => ({
-                _id: doc.id,
-                name: doc.name,
-                img: doc.img,
-                type: doc.type,
-                uuid: doc.uuid,
-                system: {
-                  level: doc.system?.level || 0,
-                  school: doc.system?.school || 'unknown',
-                  preparation: { mode: 'prepared', prepared: false }, // Default for compatibility
-                  components: {},
-                  description: { value: '' },
-                  activation: {}
-                },
-                labels: {} // Empty labels for v3.x compatibility
-              }));
+            const mapV3SpellDoc = (doc) => ({
+              _id: doc.id,
+              name: doc.name,
+              img: doc.img,
+              type: doc.type,
+              uuid: doc.uuid,
+              system: {
+                level: doc.system?.level || 0,
+                school: doc.system?.school || 'unknown',
+                preparation: { mode: 'prepared', prepared: false },
+                components: {},
+                description: { value: '' },
+                activation: {}
+              },
+              labels: {}
+            });
+
+            let spells;
+            if (spellListMembership?.hasLists) {
+              const includeUnassigned = isCustomSpellListFilteringEnabled();
+              spells = dtFilteredDocs
+                .filter((doc) => isSpellAllowedByListMembership(doc, spellListMembership, includeUnassigned))
+                .map(mapV3SpellDoc);
+              window.GAS.log.d(
+                `[SPELLS DEBUG] D&D 5e v3.x journal-list filter: ${spells.length}/${dtFilteredDocs.length} spells for`,
+                characterClassName,
+                'from',
+                pack.collection
+              );
+            } else {
+              // No module/system spell lists available – keep legacy show-all behavior.
+              window.GAS.log.d('[SPELLS DEBUG] D&D 5e v3.x: no spell-list journals found; skipping class filtering');
+              spells = dtFilteredDocs
+                .filter((doc) => doc.type === 'spell')
+                .map(mapV3SpellDoc);
+            }
 
             allSpells.push(...spells);
-            // window.GAS.log.d(`[SPELLS DEBUG] Loaded ${spells.length} spells (no class filtering) from ${pack.collection}`);
             if (spells.length === 0) {
-              // Provide more context when index yields no spells
               try {
-                const sampleTypes = indexEntries.slice(0, 5).map(e => ({ name: e.name, type: e.type }));
-                // window.GAS.log.p(`[SPELLS DEBUG] [INDEX EMPTY] pack=${pack.collection} indexEntries=${indexEntries.length} sample=${JSON.stringify(sampleTypes)}`);
+                window.GAS.log.p(`[SPELLS DEBUG] [INDEX EMPTY] pack=${pack.collection}`);
               } catch (e) {
-                window.GAS.log.p(`[SPELLS DEBUG] [INDEX EMPTY] pack=${pack.collection} indexEntries=${indexEntries.length}`);
+                // ignore logging failures
               }
             }
           }

@@ -20,6 +20,7 @@
     },
     "Notification": {
       "CompendiumSourcesCleaned": "Actor Studio 已清理 {type} 的一些 合集包 來源。<br><br><a class='gas-open-sources' href='#'>開啟來源設定</a> 來檢視並儲存變更。",
+      "CompendiumSourcesCleanedPersisted": "Actor Studio 已移除 {type} 中無法使用的合集包並儲存來源設定。<a class='gas-open-sources' href='#'>檢視來源</a>。",
       "SettingsSaved": "設定已成功儲存。",
       "SettingsSaveFailed": "儲存設定失敗，請再試一次。"
     },
@@ -194,6 +195,10 @@
       "forceTakeAverageHitPoints": {
         "Name": "強制選擇平均生命值",
         "Hint": "啟用後，在升級生命值獎勵時會強制選擇「取平均值」。"
+      },
+      "autoSkipNonChoiceAdvancements": {
+        "Name": "自動略過無選擇升級特性",
+        "Hint": "啟用後，Actor Studio 會自動略過不需玩家選擇的升級特性步驟（例如數值縮放或固定物品授予）。仍有可選項的步驟會留給玩家。預設關閉。"
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "停用其他建立角色按鈕",
@@ -606,6 +611,7 @@
       "Roll": "擲骰",
       "Increase": "增加",
       "Decrease": "減少",
+      "Remove": "移除",
       "Subclass": "子職"
     },
     "Spells": {

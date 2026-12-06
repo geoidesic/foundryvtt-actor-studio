@@ -20,6 +20,7 @@
     },
     "Notification": {
       "CompendiumSourcesCleaned": "アクタースタジオは{type}の一部の資料庫ソースをクリーンアップしました。<a class='gas-open-sources' href='#'>ソースを開く</a>で変更を確認して保存してください。",
+      "CompendiumSourcesCleanedPersisted": "アクタースタジオは{type}の利用できない資料庫を削除し、ソースを保存しました。<a class='gas-open-sources' href='#'>ソースを確認</a>。",
       "SettingsSaved": "設定が正常に保存されました。",
       "SettingsSaveFailed": "設定の保存に失敗しました。もう一度お試しください。"
     },
@@ -194,6 +195,10 @@
       "forceTakeAverageHitPoints": {
         "Name": "平均HP取得を強制",
         "Hint": "有効にすると、レベルアップ時のHP進展で「平均を取る」選択肢を強制します。"
+      },
+      "autoSkipNonChoiceAdvancements": {
+        "Name": "選択不要の進展を自動スキップ",
+        "Hint": "有効にすると、プレイヤーの選択が不要な進展ステップ（スケール値や固定アイテム付与など）を自動で進めます。選択があるステップはプレイヤーに残します。既定はオフです。"
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "他のアクター作成ボタンを無効化",
@@ -606,6 +611,7 @@
       "Roll": "ロール",
       "Increase": "増加",
       "Decrease": "減少",
+      "Remove": "削除",
       "Subclass": "サブクラス"
     },
     "Spells": {

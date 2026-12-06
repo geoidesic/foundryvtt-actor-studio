@@ -43,6 +43,11 @@ vi.mock('~/src/helpers/Utility', () => ({
   getAdvancementAutomationConfig: vi.fn(() => ({}))
 }));
 
+vi.mock('~/src/helpers/advancementChoiceDetection', () => ({
+  shouldRunAdvancementAutoAdvance: vi.fn((fullAutomation) => Boolean(fullAutomation || global.window?.GAS?.autoSkipNonChoice)),
+  advancementStepRequiresPlayerChoice: vi.fn(() => Boolean(global.window?.GAS?.mockRequiresChoice))
+}));
+
 vi.mock('~/src/stores/startingEquipment', () => ({
   compatibleStartingEquipment: { subscribe: vi.fn() }
 }));
@@ -333,11 +338,12 @@ describe('Advancement Automation in Debug Mode', () => {
 
   it('should not run automation when debug mode is disabled', () => {
     window.GAS.debug = false;
+    window.GAS.autoSkipNonChoice = false;
     
     const manager = new AdvancementManager(
       { length: 1 },
       { set: vi.fn() },
-      () => mockPanel
+      () => ({ length: 1, find: () => ({ length: 0 }), html: () => '<div>content</div>' })
     );
     
     manager.autoAdvanceSteps();
@@ -345,6 +351,136 @@ describe('Advancement Automation in Debug Mode', () => {
     // Should not have called any debug logs since debug is false
     expect(window.GAS.log.d).not.toHaveBeenCalledWith(
       expect.stringContaining('[AUTO-ADVANCE]')
+    );
+  });
+
+  it('should auto-skip non-choice steps when selective setting is on', async () => {
+    const nextButtonClickSpy = vi.fn();
+    const dialog = { mockDialog: true };
+    window.GAS.debug = false;
+    window.GAS.autoSkipNonChoice = true;
+    window.GAS.mockRequiresChoice = false;
+
+    const { advancementStepRequiresPlayerChoice } = await import('~/src/helpers/advancementChoiceDetection');
+    advancementStepRequiresPlayerChoice.mockReturnValue(false);
+
+    global.$ = vi.fn((selector) => {
+      if (selector === dialog) {
+        return {
+          find: (subSelector) => {
+            if (subSelector === '[data-action="next"]') {
+              return {
+                length: 1,
+                first: () => ({
+                  length: 1,
+                  prop: (prop) => prop === 'disabled' ? false : undefined,
+                  click: nextButtonClickSpy
+                })
+              };
+            }
+            if (subSelector === 'form[data-advancement-id], form[data-id]' || subSelector === 'form[data-type]') {
+              return {
+                length: 1,
+                first: () => ({
+                  length: 1,
+                  attr: (name) => (name === 'data-type' ? 'ScaleValue' : 'adv-1')
+                })
+              };
+            }
+            if (subSelector === 'h3, h4, h2') {
+              return { length: 1, first: () => ({ length: 1, text: () => 'Scale Value' }) };
+            }
+            return { length: 0, first: () => ({ length: 0 }) };
+          }
+        };
+      }
+      return { length: 0 };
+    });
+
+    const mockPanel = {
+      length: 1,
+      find: (selector) => {
+        if (selector === '.gas-advancements') {
+          return {
+            length: 1,
+            each: (callback) => callback(0, dialog)
+          };
+        }
+        return { length: 0 };
+      },
+      html: () => '<div>Some content</div>'
+    };
+
+    const manager = new AdvancementManager({ length: 1 }, { set: vi.fn() }, () => mockPanel);
+    manager.autoAdvanceSteps();
+
+    expect(nextButtonClickSpy).toHaveBeenCalled();
+  });
+
+  it('should not auto-skip steps that require a player choice when selective setting is on', async () => {
+    const nextButtonClickSpy = vi.fn();
+    const dialog = { mockDialog: true };
+    window.GAS.debug = false;
+    window.GAS.autoSkipNonChoice = true;
+    window.GAS.mockRequiresChoice = true;
+
+    const { advancementStepRequiresPlayerChoice } = await import('~/src/helpers/advancementChoiceDetection');
+    advancementStepRequiresPlayerChoice.mockReturnValue(true);
+
+    global.$ = vi.fn((selector) => {
+      if (selector === dialog) {
+        return {
+          find: (subSelector) => {
+            if (subSelector === '[data-action="next"]') {
+              return {
+                length: 1,
+                first: () => ({
+                  length: 1,
+                  prop: (prop) => prop === 'disabled' ? false : undefined,
+                  click: nextButtonClickSpy
+                })
+              };
+            }
+            if (subSelector === 'form[data-advancement-id], form[data-id]' || subSelector === 'form[data-type]') {
+              return {
+                length: 1,
+                first: () => ({
+                  length: 1,
+                  attr: (name) => (name === 'data-type' ? 'ItemChoice' : 'adv-1')
+                })
+              };
+            }
+            if (subSelector === 'h3, h4, h2') {
+              return { length: 1, first: () => ({ length: 1, text: () => 'Enemy or Foe' }) };
+            }
+            return { length: 0, first: () => ({ length: 0 }) };
+          }
+        };
+      }
+      return { length: 0 };
+    });
+
+    const mockPanel = {
+      length: 1,
+      find: (selector) => {
+        if (selector === '.gas-advancements') {
+          return {
+            length: 1,
+            each: (callback) => callback(0, dialog)
+          };
+        }
+        return { length: 0 };
+      },
+      html: () => '<div>Some content</div>'
+    };
+
+    const manager = new AdvancementManager({ length: 1 }, { set: vi.fn() }, () => mockPanel);
+    manager.autoAdvanceSteps();
+
+    expect(nextButtonClickSpy).not.toHaveBeenCalled();
+    expect(window.GAS.log.d).toHaveBeenCalledWith(
+      expect.stringContaining('[AUTO-ADVANCE] Player choice required'),
+      expect.any(Object)
     );
   });
 

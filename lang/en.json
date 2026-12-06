@@ -20,6 +20,7 @@
     },
     "Notification": {
       "CompendiumSourcesCleaned": "Actor Studio cleaned some compendium sources for {type}. <a class='gas-open-sources' href='#'>Open Sources</a> to review and save changes.",
+      "CompendiumSourcesCleanedPersisted": "Actor Studio removed unavailable packs for {type} and saved Sources. <a class='gas-open-sources' href='#'>Review Sources</a>.",
       "SettingsSaved": "Settings saved successfully.",
       "SettingsSaveFailed": "Failed to save settings. Please try again."
     },
@@ -194,6 +195,10 @@
       "forceTakeAverageHitPoints": {
         "Name": "Force Take Average Hit Points",
         "Hint": "When enabled, Actor Studio will force the Take Average option during level-up hit point advancements."
+      },
+      "autoSkipNonChoiceAdvancements": {
+        "Name": "Auto-Skip Non-Choice Advancements",
+        "Hint": "When enabled, Actor Studio automatically advances through advancement steps that do not require a player choice (for example Scale Value or fixed Item Grants). Steps with selectable options are left for the player. Off by default."
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "Disable other Create Actor button",
@@ -605,6 +610,7 @@
       "Roll": "Roll",
       "Increase": "Increase",
       "Decrease": "Decrease",
+      "Remove": "Remove",
       "Subclass": "Subclass"
     },
     "Spells": {

@@ -1,5 +1,5 @@
 import { DEFAULT_SOURCES, LOG_PREFIX, MODULE_ID } from '../helpers/constants';
-import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion } from '~/src/helpers/Utility';
+import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion, sanitizeCompendiumSourcesSettings } from '~/src/helpers/Utility';
 
 export default class CompendiumSourcesSubmenu extends FormApplication {
   constructor() {
@@ -40,7 +40,9 @@ export default class CompendiumSourcesSubmenu extends FormApplication {
   }
 
   getData() {
-    let selected = safeGetSetting(MODULE_ID, 'compendiumSources', DEFAULT_SOURCES);
+    let selected = sanitizeCompendiumSourcesSettings(
+      safeGetSetting(MODULE_ID, 'compendiumSources', DEFAULT_SOURCES)
+    ).cleaned;
     if (foundry.utils.isEmpty(selected)) {
       selected = DEFAULT_SOURCES;
     }
@@ -182,7 +184,7 @@ export default class CompendiumSourcesSubmenu extends FormApplication {
         },
         subclasses: {
           label: game.i18n.localize('GAS.Setting.Sources.SubclassCompendia'),
-          compendia: this.buildCompendiaList(compendiaList, selectedCompendia, 'subclasses', ['subclass'])
+          compendia: this.buildCompendiaList(compendiaList, selectedCompendia, 'subclasses', ['subclass', 'class'])
         },
         backgrounds: {
           label: game.i18n.localize('GAS.Setting.Sources.BackgroundCompendia'),

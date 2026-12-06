@@ -34,7 +34,7 @@
 
   const selectStyles = {};
 
-  $: console.log('[BG] $background changed:', $background);
+  // $: console.log('[BG] $background changed:', $background);
 
   let active = null,
     value = null,
@@ -88,15 +88,14 @@
 
   const selectBackgroundHandler = async (option) => {
     const isCurrent = backgroundSelectionGuard.begin();
-    console.log('[BG] selectBackgroundHandler called with:', option);
+    // Dropdown updates immediately; keep local value in sync for pending-selection guards.
+    value = option;
+    active = option;
+    // console.log('[BG] selectBackgroundHandler called with:', option);
     const selectedBackground = await fromUuid(option);
     if (!isCurrent()) return;
-    console.log('[BG] selectBackgroundHandler selectedBackground:', selectedBackground);
+    // console.log('[BG] selectBackgroundHandler selectedBackground:', selectedBackground);
     $background = selectedBackground;
-    active = option;
-    if(!value) {
-      value = option;
-    }
     await tick();
     if (!isCurrent()) return;
     await importAdvancements();
@@ -113,14 +112,14 @@
 
 
   onMount(async () => {
-    console.log('[BG] onMount, $background:', $background);
+    // console.log('[BG] onMount, $background:', $background);
     let backgroundUuid = null;
     if (isSelectionAutomationEnabled()) {
       backgroundUuid = getSelectionAutomationValue('background');
     } else {
       backgroundUuid = $background?.uuid;
     }
-    console.log('[BG] onMount, backgroundUuid:', backgroundUuid);
+    // console.log('[BG] onMount, backgroundUuid:', backgroundUuid);
     if (backgroundUuid) {
       await selectBackgroundHandler(backgroundUuid);
     }
