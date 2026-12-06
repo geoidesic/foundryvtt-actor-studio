@@ -2058,7 +2058,7 @@ export function autoAssignSources() {
     races: { inclusions: ['race', 'species', 'origin'], exclusions: [] },
     racialFeatures: { inclusions: ['race', 'species', 'origin'], exclusions: [] },
     classes: { inclusions: ['class'], exclusions: ['subclass'] },
-    subclasses: { inclusions: ['subclass'], exclusions: [] },
+    subclasses: { inclusions: ['subclass', 'class'], exclusions: [] },
     backgrounds: { inclusions: ['background', 'origin'], exclusions: [] },
     equipment: { inclusions: ['item', 'equipment'], exclusions: [] },
     spells: { inclusions: ['spell'], exclusions: [] },

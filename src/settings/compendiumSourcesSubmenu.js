@@ -182,7 +182,7 @@ export default class CompendiumSourcesSubmenu extends FormApplication {
         },
         subclasses: {
           label: game.i18n.localize('GAS.Setting.Sources.SubclassCompendia'),
-          compendia: this.buildCompendiaList(compendiaList, selectedCompendia, 'subclasses', ['subclass'])
+          compendia: this.buildCompendiaList(compendiaList, selectedCompendia, 'subclasses', ['subclass', 'class'])
         },
         backgrounds: {
           label: game.i18n.localize('GAS.Setting.Sources.BackgroundCompendia'),

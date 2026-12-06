@@ -44,7 +44,7 @@
     { key: 'races', label: game.i18n.localize(is2024 ? 'GAS.Setting.Sources.RaceCompendia2024' : 'GAS.Setting.Sources.RaceCompendia'), inclusions: ['race', 'species', 'origin'], exclusions: [] },
     { key: 'racialFeatures', label: game.i18n.localize(is2024 ? 'GAS.Setting.Sources.RacialFeatureCompendia2024' : 'GAS.Setting.Sources.RacialFeatureCompendia'), inclusions: ['race', 'species', 'origin'], exclusions: [] },
     { key: 'classes', label: game.i18n.localize('GAS.Setting.Sources.ClassCompendia'), inclusions: ['class'], exclusions: ['subclass'] },
-    { key: 'subclasses', label: game.i18n.localize('GAS.Setting.Sources.SubclassCompendia'), inclusions: ['subclass'], exclusions: [] },
+    { key: 'subclasses', label: game.i18n.localize('GAS.Setting.Sources.SubclassCompendia'), inclusions: ['subclass', 'class'], exclusions: [] },
     { key: 'backgrounds', label: game.i18n.localize('GAS.Setting.Sources.BackgroundCompendia'), inclusions: ['background', 'origin'], exclusions: [] },
     { key: 'equipment', label: game.i18n.localize('GAS.Setting.Sources.EquipmentCompendia'), inclusions: ['item', 'equipment'], exclusions: [] },
     { key: 'spells', label: game.i18n.localize('GAS.Setting.Sources.SpellCompendia'), inclusions: ['spell'], exclusions: [] },
