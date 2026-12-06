@@ -56,6 +56,15 @@ class JQueryWrapper {
     return this;
   }
 
+  filter(callback) {
+    if (typeof callback !== 'function') {
+      return new JQueryWrapper([]);
+    }
+
+    const matches = this.elements.filter((element, index) => Boolean(callback.call(element, index, element)));
+    return new JQueryWrapper(matches);
+  }
+
   first() {
     return new JQueryWrapper(this.elements.slice(0, 1));
   }
