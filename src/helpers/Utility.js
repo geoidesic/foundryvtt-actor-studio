@@ -805,41 +805,107 @@ export function getPackFolders(pack, depth = 1) {
   return foldersAtDepth
 }
 
+/**
+ * Drop pack IDs that are no longer present in game.packs.
+ * Orphaned IDs otherwise survive Sources saves (checkboxes only exist for live packs).
+ * @param {object} settings
+ * @returns {{ cleaned: object, changed: boolean, cleanedTypes: string[] }}
+ */
+export function sanitizeCompendiumSourcesSettings(settings = {}) {
+  if (!settings || typeof settings !== 'object') {
+    return { cleaned: {}, changed: false, cleanedTypes: [] };
+  }
+
+  const cleaned = { ...settings };
+  const cleanedTypes = [];
+
+  for (const [type, packNames] of Object.entries(settings)) {
+    if (!Array.isArray(packNames)) continue;
+    const valid = packNames.filter((packName) => Boolean(game.packs?.get?.(packName)));
+    if (valid.length !== packNames.length) {
+      cleaned[type] = valid;
+      cleanedTypes.push(type);
+    }
+  }
+
+  return { cleaned, changed: cleanedTypes.length > 0, cleanedTypes };
+}
+
+/** Coalesce same-tick cleanups into one settings write. */
+let _sanitizePersistScheduled = false;
+
+function scheduleSanitizeAndPersistCompendiumSources() {
+  if (!game.user?.isGM) return;
+  if (_sanitizePersistScheduled) return;
+  _sanitizePersistScheduled = true;
+
+  Promise.resolve().then(async () => {
+    _sanitizePersistScheduled = false;
+    const latest = safeGetSetting(MODULE_ID, 'compendiumSources', {});
+    const { cleaned, changed, cleanedTypes } = sanitizeCompendiumSourcesSettings(latest);
+    if (!changed) return;
+
+    try {
+      await game.settings.set(MODULE_ID, 'compendiumSources', cleaned);
+      window.GAS?.log?.i?.(
+        '[Utility] Removed invalid compendium packs for',
+        cleanedTypes.join(', '),
+        '- persisted cleaned settings'
+      );
+      try {
+        Hooks.call('gas.compendiumSources.cleaned', {
+          original: latest,
+          cleaned,
+          type: cleanedTypes.join(', '),
+          types: cleanedTypes,
+          persisted: true,
+        });
+      } catch (e) {
+        // ignore hook errors
+      }
+    } catch (err) {
+      window.GAS?.log?.w?.('[Utility] Failed to persist cleaned compendium sources:', err);
+      try {
+        Hooks.call('gas.compendiumSources.cleaned', {
+          original: latest,
+          cleaned,
+          type: cleanedTypes.join(', '),
+          types: cleanedTypes,
+          persisted: false,
+        });
+      } catch (e) {
+        // ignore hook errors
+      }
+    }
+  });
+}
+
 export const getPacksFromSettings = (type) => {
-  let settings = safeGetSetting(MODULE_ID, 'compendiumSources', {});
+  const settings = safeGetSetting(MODULE_ID, 'compendiumSources', {});
   // Return empty array if settings or type doesn't exist
   if (!settings || !settings[type]) {
     return [];
   }
 
-  let filteredPackNames = settings[type];
-  const packs = [];
+  const { cleaned, changed } = sanitizeCompendiumSourcesSettings(settings);
 
-  filteredPackNames = filteredPackNames.filter(packName => {
-    const pack = game.packs.get(packName);
-    if (pack) {
-      packs.push(pack);
-      return true;
+  // Persist sanitized pack lists so unavailable IDs stop warning on every tab.
+  // Sources UI cannot remove orphans (no checkbox), so auto-persist for GMs.
+  if (changed) {
+    if (game.user?.isGM) {
+      scheduleSanitizeAndPersistCompendiumSources();
+    } else {
+      window.GAS?.log?.i?.(
+        '[Utility] Removed invalid compendium packs for',
+        type,
+        '- not persisting (non-GM)'
+      );
     }
-    return false;
-  });
-
-  // If any packs were removed, update only in-memory (do NOT persist automatically).
-  // Persisting settings is a user action and should only happen through the Settings UI.
-  if (filteredPackNames.length !== settings[type].length) {
-    const newSettings = { ...settings, [type]: filteredPackNames };
-    window.GAS?.log?.i?.('[Utility] Removed invalid compendium packs for', type, '- not persisting to settings automatically');
-    // Emit a non-intrusive hook so callers (or settings UI) can optionally prompt the user to persist
-    try {
-      Hooks.call('gas.compendiumSources.cleaned', { original: settings, cleaned: newSettings, type });
-    } catch (e) {
-      // ignore
-    }
-    // Update local variable so the cleaned data is returned to callers
-    settings = newSettings;
   }
 
-  return packs;
+  return (cleaned[type] || [])
+    .map((packName) => game.packs.get(packName))
+    .filter(Boolean);
 }
 
 export const getAllPacksFromAllSettings = () => {

@@ -20,6 +20,7 @@
     },
     "Notification": {
       "CompendiumSourcesCleaned": "Actor Studio 已清理 {type} 的一些 合集包 來源。<br><br><a class='gas-open-sources' href='#'>開啟來源設定</a> 來檢視並儲存變更。",
+      "CompendiumSourcesCleanedPersisted": "Actor Studio 已移除 {type} 中無法使用的合集包並儲存來源設定。<a class='gas-open-sources' href='#'>檢視來源</a>。",
       "SettingsSaved": "設定已成功儲存。",
       "SettingsSaveFailed": "儲存設定失敗，請再試一次。"
     },

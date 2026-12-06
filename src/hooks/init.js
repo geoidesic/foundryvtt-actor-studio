@@ -120,12 +120,15 @@ export const ready = async (app, html, data) => {
 
   Hooks.call("gas.readyIsComplete");
 
-  // Notify GM and offer a quick link to review cleaned compendium sources when the helper hook fires
-  Hooks.on('gas.compendiumSources.cleaned', ({ original, cleaned, type } = {}) => {
+  // Notify GM when invalid compendium pack IDs are cleaned from Sources
+  Hooks.on('gas.compendiumSources.cleaned', ({ type, persisted = false } = {}) => {
     try {
       if (!game.user?.isGM) return; // only GMs need to be prompted
-      const msg = game.i18n.format('GAS.Notification.CompendiumSourcesCleaned', { type });
-      ui.notifications.info(msg, { permanent: true });
+      const key = persisted
+        ? 'GAS.Notification.CompendiumSourcesCleanedPersisted'
+        : 'GAS.Notification.CompendiumSourcesCleaned';
+      const msg = game.i18n.format(key, { type });
+      ui.notifications.info(msg, { permanent: !persisted });
       // One-time click handler for the notification link
       $(document).one('click', '.gas-open-sources', (e) => {
         e.preventDefault();

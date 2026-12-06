@@ -6,7 +6,7 @@
   import { showReloadRequiredConfirm } from './confirmationHelpers';
   import { Timing } from '@typhonjs-fvtt/runtime/util';
   import { MODULE_ID, DEFAULT_SOURCES } from '~/src/helpers/constants';
-  import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion } from '~/src/helpers/Utility';
+  import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion, sanitizeCompendiumSourcesSettings } from '~/src/helpers/Utility';
 
   export let elementRoot;
 
@@ -27,7 +27,10 @@
   // Core data
   let baseCompendiumList = game.packs.filter((p) => p.documentName === 'Item');
   let filterEnabled = safeGetSetting(MODULE_ID, 'filterPackSourcesAppropriatelyByName', false);
-  let selectedSources = safeGetSetting(MODULE_ID, 'compendiumSources', DEFAULT_SOURCES);
+  // Strip orphan pack IDs on load — Sources checkboxes only cover packs that exist
+  let selectedSources = sanitizeCompendiumSourcesSettings(
+    safeGetSetting(MODULE_ID, 'compendiumSources', DEFAULT_SOURCES)
+  ).cleaned;
   let searchText = '';
   let showAllExpanded = true;
   let showOnlySelected = false;
@@ -142,7 +145,9 @@
   }
 
   async function handleSave() {
-    await game.settings.set(MODULE_ID, 'compendiumSources', selectedSources);
+    const { cleaned } = sanitizeCompendiumSourcesSettings(selectedSources);
+    selectedSources = cleaned;
+    await game.settings.set(MODULE_ID, 'compendiumSources', cleaned);
     
     const result = await showReloadRequiredConfirm({ world: true });
 

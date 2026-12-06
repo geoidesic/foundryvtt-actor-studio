@@ -20,6 +20,7 @@
     },
     "Notification": {
       "CompendiumSourcesCleaned": "アクタースタジオは{type}の一部の資料庫ソースをクリーンアップしました。<a class='gas-open-sources' href='#'>ソースを開く</a>で変更を確認して保存してください。",
+      "CompendiumSourcesCleanedPersisted": "アクタースタジオは{type}の利用できない資料庫を削除し、ソースを保存しました。<a class='gas-open-sources' href='#'>ソースを確認</a>。",
       "SettingsSaved": "設定が正常に保存されました。",
       "SettingsSaveFailed": "設定の保存に失敗しました。もう一度お試しください。"
     },
