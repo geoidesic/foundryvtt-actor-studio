@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { createSelectionRequestGuard } from '~/src/helpers/Utility.js';
+import {
+  createSelectionRequestGuard,
+  canCommitSelectionWrite,
+} from '~/src/helpers/Utility.js';
 
 describe('createSelectionRequestGuard', () => {
   it('keeps the latest begin() current and invalidates older ones', async () => {
@@ -39,5 +42,14 @@ describe('createSelectionRequestGuard', () => {
     await firstPending;
 
     expect(writes).toEqual(['B']);
+  });
+});
+
+describe('canCommitSelectionWrite', () => {
+  it('blocks reactive writes when dropdown pending uuid differs from store uuid (#295)', () => {
+    expect(canCommitSelectionWrite('race-2', 'race-1')).toBe(false);
+    expect(canCommitSelectionWrite('race-1', 'race-1')).toBe(true);
+    expect(canCommitSelectionWrite('race-1', null)).toBe(true);
+    expect(canCommitSelectionWrite(null, 'race-1')).toBe(false);
   });
 });

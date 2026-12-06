@@ -88,15 +88,14 @@
 
   const selectBackgroundHandler = async (option) => {
     const isCurrent = backgroundSelectionGuard.begin();
+    // Dropdown updates immediately; keep local value in sync for pending-selection guards.
+    value = option;
+    active = option;
     console.log('[BG] selectBackgroundHandler called with:', option);
     const selectedBackground = await fromUuid(option);
     if (!isCurrent()) return;
     console.log('[BG] selectBackgroundHandler selectedBackground:', selectedBackground);
     $background = selectedBackground;
-    active = option;
-    if(!value) {
-      value = option;
-    }
     await tick();
     if (!isCurrent()) return;
     await importAdvancements();

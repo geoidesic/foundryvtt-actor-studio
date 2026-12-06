@@ -47,7 +47,7 @@ export function advancementEntriesToArray(advancement) {
 
 /**
  * Monotonic token guard so only the latest async selection commits UI/store updates.
- * Prevents out-of-order fromUuid / enrichHTML results when dropdowns change quickly (#298).
+ * Prevents out-of-order fromUuid / enrichHTML results when dropdowns change quickly (#298/#295).
  * @returns {{ begin: () => () => boolean, invalidate: () => void }}
  */
 export function createSelectionRequestGuard() {
@@ -61,6 +61,20 @@ export function createSelectionRequestGuard() {
       token += 1;
     },
   };
+}
+
+/**
+ * Dropdown `value` updates immediately on click, but `$race` / `$characterClass` lag until
+ * fromUuid resolves. Reactive richHTML refresh must not commit the previous document while
+ * a newer dropdown selection is already pending (#295).
+ * @param {string|null|undefined} storeUuid - uuid currently in the document store
+ * @param {string|null|undefined} pendingUuid - uuid currently shown/selected in the dropdown
+ * @returns {boolean}
+ */
+export function canCommitSelectionWrite(storeUuid, pendingUuid) {
+  if (!storeUuid) return false;
+  if (pendingUuid && pendingUuid !== storeUuid) return false;
+  return true;
 }
 
   /**
