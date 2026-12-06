@@ -26,42 +26,64 @@ function getSpellsFromTable(classIdentifier, level, rulesVersion) {
   };
 }
 
+function isAllSpellsToken(raw) {
+  return String(raw ?? '').trim().toLowerCase() === 'all';
+}
+
+/**
+ * Read a ScaleValue entry at a level.
+ * Returns { value, hasAllSpells } where value is a finite number or null.
+ * "All" (any case) is treated as hasAllSpells=true with value=null.
+ * Numeric parsing behavior is unchanged for backwards compatibility.
+ */
 function getScaleValueAtLevel(advancement, level) {
   const numericLevel = Number(level) || 0;
+  const empty = { value: null, hasAllSpells: false };
+
+  const extractEntry = (entry) => {
+    if (entry === undefined || entry === null) return empty;
+
+    const raw = (typeof entry === 'object' && !Array.isArray(entry))
+      ? (entry.value ?? entry.number ?? entry.n)
+      : entry;
+
+    if (isAllSpellsToken(raw)) {
+      return { value: null, hasAllSpells: true };
+    }
+
+    if (typeof entry === 'object' && !Array.isArray(entry)) {
+      const parsedNested = Number.parseInt(raw, 10);
+      if (Number.isFinite(parsedNested)) return { value: parsedNested, hasAllSpells: false };
+    }
+
+    const parsed = Number.parseInt(entry, 10);
+    if (Number.isFinite(parsed)) return { value: parsed, hasAllSpells: false };
+    return empty;
+  };
 
   const getFromLevelMap = (mapLike) => {
     if (!mapLike || typeof mapLike !== 'object' || Array.isArray(mapLike)) return null;
-    const extractNumeric = (entry) => {
-      if (entry === undefined || entry === null) return null;
-      if (typeof entry === 'object') {
-        const nested = entry.value ?? entry.number ?? entry.n;
-        const parsedNested = Number.parseInt(nested, 10);
-        if (Number.isFinite(parsedNested)) return parsedNested;
-      }
-      const parsed = Number.parseInt(entry, 10);
-      return Number.isFinite(parsed) ? parsed : null;
-    };
 
     // Handle Map objects (dnd5e 5.3+)
     if (mapLike instanceof Map) {
       const exact = mapLike.get(numericLevel) ?? mapLike.get(String(numericLevel));
       if (exact !== undefined && exact !== null) {
-        const parsed = extractNumeric(exact);
-        if (Number.isFinite(parsed)) return parsed;
+        const parsed = extractEntry(exact);
+        if (parsed.hasAllSpells || Number.isFinite(parsed.value)) return parsed;
       }
       // Fallback: find closest lower level
       const keys = Array.from(mapLike.keys()).map(k => Number(k)).filter(k => Number.isFinite(k) && k <= numericLevel).sort((a, b) => b - a);
       for (const key of keys) {
-        const parsed = extractNumeric(mapLike.get(key));
-        if (Number.isFinite(parsed)) return parsed;
+        const parsed = extractEntry(mapLike.get(key));
+        if (parsed.hasAllSpells || Number.isFinite(parsed.value)) return parsed;
       }
       return null;
     }
 
     const exact = mapLike[String(numericLevel)] ?? mapLike[numericLevel];
     if (exact !== undefined && exact !== null) {
-      const parsed = extractNumeric(exact);
-      if (Number.isFinite(parsed)) return parsed;
+      const parsed = extractEntry(exact);
+      if (parsed.hasAllSpells || Number.isFinite(parsed.value)) return parsed;
     }
 
     // Fallback: choose the closest lower level key if present.
@@ -70,24 +92,24 @@ function getScaleValueAtLevel(advancement, level) {
       .filter((k) => Number.isFinite(k) && k <= numericLevel)
       .sort((a, b) => b - a);
     for (const key of levelKeys) {
-      const parsed = extractNumeric(mapLike[String(key)] ?? mapLike[key]);
-      if (Number.isFinite(parsed)) return parsed;
+      const parsed = extractEntry(mapLike[String(key)] ?? mapLike[key]);
+      if (parsed.hasAllSpells || Number.isFinite(parsed.value)) return parsed;
     }
     return null;
   };
 
   const configLevels = getFromLevelMap(advancement?.configuration?.levels);
-  if (Number.isFinite(configLevels)) return configLevels;
+  if (configLevels) return configLevels;
 
   const configScale = getFromLevelMap(advancement?.configuration?.scale);
-  if (Number.isFinite(configScale)) return configScale;
+  if (configScale) return configScale;
 
   const configValues = getFromLevelMap(advancement?.configuration?.values);
-  if (Number.isFinite(configValues)) return configValues;
+  if (configValues) return configValues;
 
   // Some ScaleValue payloads store level-indexed values as objects directly on value.
   const objectValue = getFromLevelMap(advancement?.value);
-  if (Number.isFinite(objectValue)) return objectValue;
+  if (objectValue) return objectValue;
 
   // Fallback for non-dnd5e map-based payloads that provide a plain progression array.
   const levelsArray = advancement?.levels;
@@ -95,17 +117,23 @@ function getScaleValueAtLevel(advancement, level) {
     const startLevel = Number(advancement?.level || 1);
     const index = numericLevel - startLevel;
     if (index >= 0 && index < levelsArray.length) {
-      return Number.parseInt(levelsArray[index], 10) || 0;
+      return extractEntry(levelsArray[index]);
     }
   }
 
+  if (isAllSpellsToken(advancement?.value)) {
+    return { value: null, hasAllSpells: true };
+  }
   const directValue = Number.parseInt(advancement?.value, 10);
-  if (Number.isFinite(directValue)) return directValue;
+  if (Number.isFinite(directValue)) return { value: directValue, hasAllSpells: false };
 
+  if (isAllSpellsToken(advancement?.configuration?.value)) {
+    return { value: null, hasAllSpells: true };
+  }
   const configValue = Number.parseInt(advancement?.configuration?.value, 10);
-  if (Number.isFinite(configValue)) return configValue;
+  if (Number.isFinite(configValue)) return { value: configValue, hasAllSpells: false };
 
-  return null;
+  return empty;
 }
 
 function getSpellLimitsFromAdvancements(classItem, level, { classIdentifier, rulesVersion } = {}) {
@@ -123,10 +151,28 @@ function getSpellLimitsFromAdvancements(classItem, level, { classIdentifier, rul
   let cantrips = null;
   let spellsKnown = null;
   let preparedSpells = null;
+  let hasAllSpells = false;
 
   for (const advancement of applicable) {
     const title = String(advancement?.title || '').toLowerCase();
-    const value = getScaleValueAtLevel(advancement, numericLevel);
+    const scale = getScaleValueAtLevel(advancement, numericLevel);
+    const value = scale.value;
+    const entryHasAllSpells = scale.hasAllSpells === true;
+
+    // "All" only applies to leveled spell progression, not cantrips.
+    if (entryHasAllSpells) {
+      if (title === 'cantrips known' || title.includes('cantrip')) continue;
+
+      if (
+        title === 'spells known'
+        || (title.includes('spell') && !title.includes('prepared'))
+      ) {
+        hasAllSpells = true;
+        spellsKnown = 0;
+      }
+      continue;
+    }
+
     if (!Number.isFinite(value)) continue;
 
     if (title === 'cantrips known' || title.includes('cantrip')) {
@@ -155,15 +201,18 @@ function getSpellLimitsFromAdvancements(classItem, level, { classIdentifier, rul
     && normalizedClass === 'sorcerer'
     && spellsKnown === null
     && preparedSpells !== null
+    && !hasAllSpells
   );
-  const resolvedSpells = spellsKnown ?? (shouldUsePreparedAsSpellsKnown ? preparedSpells : null);
+  const resolvedSpells = hasAllSpells
+    ? 0
+    : (spellsKnown ?? (shouldUsePreparedAsSpellsKnown ? preparedSpells : null));
 
-  if (cantrips === null && resolvedSpells === null) return null;
+  if (cantrips === null && resolvedSpells === null && !hasAllSpells) return null;
 
   return {
     cantrips: cantrips === null ? null : Math.max(0, cantrips),
     spells: resolvedSpells === null ? null : Math.max(0, resolvedSpells),
-    hasAllSpells: false
+    hasAllSpells
   };
 }
 
@@ -173,12 +222,15 @@ export function getSpellLimitsForClassLevel({ classIdentifier, classItem, level,
 
   if (!fromAdvancements && !fromTable) return null;
 
+  const hasAllSpells = Boolean(fromAdvancements?.hasAllSpells || fromTable?.hasAllSpells);
+
   return {
     // Cantrip limits come from advancements only; table cantrip data is intentionally ignored.
     cantrips: Math.max(0, fromAdvancements?.cantrips ?? 0),
     // Spells-known comes from explicit Spells Known advancement, else fallback to spellsKnown.json.
-    spells: Math.max(0, (fromAdvancements?.spells ?? fromTable?.spells ?? 0)),
-    hasAllSpells: Boolean(fromAdvancements?.hasAllSpells || fromTable?.hasAllSpells)
+    // "All" casters never require a numeric spell pick count.
+    spells: hasAllSpells ? 0 : Math.max(0, (fromAdvancements?.spells ?? fromTable?.spells ?? 0)),
+    hasAllSpells
   };
 }
 
