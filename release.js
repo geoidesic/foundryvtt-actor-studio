@@ -839,19 +839,28 @@ if (!isDraft) {
     console.log('📌 No git changes to push for draft release');
 }
 
-// Create a temporary file for release notes
-const releaseNotesPath = path.join(__dirname, 'release-notes.md');
+// Write release notes outside the repo so a failed run cannot dirty git status
+const releaseNotesPath = path.join(os.tmpdir(), `gas-release-notes-${process.pid}.md`);
 fs.writeFileSync(releaseNotesPath, ogSafeReleaseNotes);
+
+const cleanupReleaseNotes = () => {
+    try {
+        fs.unlinkSync(releaseNotesPath);
+    } catch {
+        // ignore missing temp file
+    }
+};
 
 // Create GitHub release
 const releaseTypeText = isDraft ? ' (draft)' : (isPreRelease || isSuffixRelease) ? ' (pre-release)' : '';
 if (isDryRun) {
     console.log(`🔍 Would create GitHub release${releaseTypeText}`);
     console.log(`🔍 Command: gh release create ${newVersion} --repo ${GH_REPO} --title "Version ${newVersion}"${isDraft ? ' --draft' : ''}${(isPreRelease || isSuffixRelease) ? ' --prerelease' : ''}${isSuffixRelease ? ' --latest=false' : ''}`);
+    cleanupReleaseNotes();
 } else {
     console.log(`📦 Creating GitHub release${releaseTypeText}...`);
     try {
-        let ghCommand = `gh release create ${newVersion} --repo ${GH_REPO} --title "Version ${newVersion}" --notes-file ${releaseNotesPath}`;
+        let ghCommand = `gh release create ${newVersion} --repo ${GH_REPO} --title "Version ${newVersion}" --notes-file ${JSON.stringify(releaseNotesPath)}`;
         if (isDraft) {
             ghCommand += ' --draft';
         }
@@ -866,18 +875,13 @@ if (isDryRun) {
         const releaseTypeMsg = isDraft ? 'draft' : (isPreRelease || isSuffixRelease) ? 'pre-release' : 'release';
         console.log(`✅ GitHub ${releaseTypeMsg} created for ${newVersion}`);
     } catch (error) {
+        cleanupReleaseNotes();
         console.error('❌ Error creating GitHub release:', error.message);
         console.log('You may need to install GitHub CLI (gh) or authenticate it.');
         console.log('To install: https://cli.github.com/');
         process.exit(1);
     }
-}
-
-// Clean up
-try {
-    fs.unlinkSync(releaseNotesPath);
-} catch (error) {
-    console.error('❌ Error removing temporary release notes file:', error);
+    cleanupReleaseNotes();
 }
 
 if (isSuffixRelease) {
