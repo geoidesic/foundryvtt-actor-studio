@@ -198,7 +198,17 @@
       },
       "autoSkipNonChoiceAdvancements": {
         "Name": "選択不要の進展を自動スキップ",
-        "Hint": "有効にすると、プレイヤーの選択が不要な進展ステップ（スケール値や固定アイテム付与など）を自動で進めます。選択があるステップはプレイヤーに残します。既定はオフです。"
+        "Hint": "有効にすると、情報のみの進展ステップ（スケール値、固定サイズ、固定アイテム付与など）で「次へ」を自動クリックします。選択が必要なステップは、選択後でも明示的な「次へ」を待ちます。「完了」は自動クリックしません。既定はオフです。"
+      },
+      "autoSkipNextButtonFlashMs": {
+        "Name": "自動スキップ「次へ」フラッシュ (ms)",
+        "Hint": "自動スキップが「次へ」をクリックする前にボタンを強調表示する時間です。進行が分かるようにします。「選択不要の進展を自動スキップ」が有効なときのみ使います。"
+      },
+      "playerAdvancementSelectionGuardrails": {
+        "Name": "プレイヤーガードレール",
+        "Hint": "有効にすると、必須の進展選択がすべて終わるまで「次へ」「完了」を無効化します（赤・取り消し線）。任意選択は不要です。既定はオフです。",
+        "BlockedTooltip": "続行する前に必須の選択をすべて完了してください。",
+        "BlockedNotification": "続行する前に必須の進展選択をすべて完了してください。"
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "他のアクター作成ボタンを無効化",
@@ -370,8 +380,7 @@
       },
       "ShowLevelPreviewDropdown": {
         "Name": "Show Level Preview Dropdown (Race, Background, Class)",
-        "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters.",
-      },
+        "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters."
       },
       "CharacterCreationTabOrder": {
         "Name": "キャラクター作成タブ順序",

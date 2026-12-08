@@ -63,6 +63,47 @@
 :global(.gas-advancements)
   display: inline
   text-align: left
+
+:global(.gas-advancements .gas-advancement-guardrail-blocked),
+:global(.gas-advancements button.gas-advancement-guardrail-blocked)
+  color: #c23b3b !important
+  text-decoration: line-through !important
+  cursor: not-allowed !important
+  opacity: 0.85
+
+@keyframes gas-auto-skip-pulse
+  0%
+    transform: scale(1)
+    filter: brightness(1)
+  35%
+    transform: scale(1.08)
+    filter: brightness(1.35)
+  100%
+    transform: scale(1)
+    filter: brightness(1)
+
+:global(.gas-advancements button.gas-auto-skip-flash),
+:global(.gas-advancements .gas-auto-skip-flash)
+  animation: gas-auto-skip-pulse var(--gas-auto-skip-flash-ms, 450ms) ease-out
+  outline: 2px solid var(--color-warm-2, #c9a227)
+  outline-offset: 2px
+  z-index: 2
+
+@keyframes gas-complete-gold-glow
+  0%, 100%
+    box-shadow: 0 0 0.25rem 0 rgba(181, 158, 84, 0.35), 0 0 0.6rem 0 rgba(181, 158, 84, 0.2)
+    filter: brightness(1)
+  50%
+    box-shadow: 0 0 0.75rem 0.15rem rgba(181, 158, 84, 0.85), 0 0 1.35rem 0.25rem rgba(201, 162, 39, 0.55)
+    filter: brightness(1.15)
+
+:global(.gas-advancements button[data-action="complete"]),
+:global(.gas-advancements [data-action="complete"])
+  animation: gas-complete-gold-glow 1.6s ease-in-out infinite
+  outline: 1px solid var(--dnd5e-color-gold, #b59e54)
+  outline-offset: 2px
+  z-index: 2
+  border-color: var(--dnd5e-color-gold, #b59e54)
   
 :global(.gas-advancements nav)
   display: flex

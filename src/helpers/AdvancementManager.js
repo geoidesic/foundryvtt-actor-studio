@@ -3,7 +3,8 @@ import { activeTab, tabs } from '~/src/stores/index';
 import { MODULE_ID } from '~/src/helpers/constants';
 import { delay, prepareItemForDrop, dropItemOnCharacter, safeGetSetting, isAdvancementAutomationEnabled, getAdvancementAutomationConfig } from '~/src/helpers/Utility';
 import {
-  advancementStepRequiresPlayerChoice,
+  markAdvancementChoiceControlsSeen,
+  shouldAutoSkipAdvancementStep,
   shouldRunAdvancementAutoAdvance
 } from '~/src/helpers/advancementChoiceDetection';
 import { compatibleStartingEquipment } from '~/src/stores/startingEquipment';
@@ -11,6 +12,39 @@ import { goldRoll } from '~/src/stores/storeDefinitions';
 import { preAdvancementSelections, actorInGame } from '~/src/stores/index';
 import { getWorkflowFSM, WORKFLOW_EVENTS } from '~/src/helpers/WorkflowStateMachine';
 import { getTestTimeouts } from '~/src/helpers/testTimeouts';
+
+const AUTO_SKIP_NEXT_FLASH_MS_DEFAULT = 450;
+
+/**
+ * Highlight Next before auto-skip clicks it (selective mode only).
+ * Full Quench/debug automation clicks immediately.
+ * @param {JQuery} $button
+ * @param {{ animate: boolean }} options
+ */
+function clickAdvancementNavButton($button, { animate }) {
+  if (!$button?.length) return;
+
+  if (!animate) {
+    $button.click();
+    return;
+  }
+
+  const flashMs = safeGetSetting(MODULE_ID, 'autoSkipNextButtonFlashMs', AUTO_SKIP_NEXT_FLASH_MS_DEFAULT);
+  const raw = $button[0];
+  if (raw?.style?.setProperty) {
+    raw.style.setProperty('--gas-auto-skip-flash-ms', `${flashMs}ms`);
+  }
+  $button.addClass('gas-auto-skip-flash');
+  $button.attr('aria-busy', 'true');
+
+  setTimeout(() => {
+    $button.removeClass('gas-auto-skip-flash');
+    $button.removeAttr('aria-busy');
+    if ($button.length && !$button.prop('disabled')) {
+      $button.click();
+    }
+  }, flashMs);
+}
 
 /**
  * Class responsible for monitoring and managing the advancement process
@@ -27,7 +61,15 @@ export class AdvancementManager {
     // Allow injection of a custom DOM query function for testability
     this._getPanel = getPanel || (() => {
       if (typeof $ !== 'function') return null;
-      return $('#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .container .content');
+      // Prefer Advancements.svelte's .container .content; fall back to any .content
+      // under tab-content (same target captureAdvancement appends into).
+      const withContainer = $(
+        '#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .container .content'
+      );
+      if (withContainer?.length) return withContainer;
+      return $(
+        '#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content'
+      );
     });
   }
 
@@ -104,6 +146,9 @@ export class AdvancementManager {
         if (clickedThisPass) return;
 
         const $dialog = $(dialog);
+        // dnd5e 3.3.1 embeds typed <form> flows; 6.x ApplicationV2 stamps data-id/data-type
+        // on the flow form root in _onFirstRender. Prefer form[data-*] so enriched
+        // content links with unrelated data-type values are not mistaken for the flow.
         const idForm = $dialog.find('form[data-advancement-id], form[data-id]').first();
         const typeForm = $dialog.find('form[data-type]').first();
 
@@ -111,9 +156,22 @@ export class AdvancementManager {
           ? (idForm.attr('data-advancement-id') || idForm.attr('data-id') || null)
           : null;
 
-        const advancementType = (typeof typeForm?.attr === 'function')
+        let advancementType = (typeof typeForm?.attr === 'function')
           ? (typeForm.attr('data-type') || null)
           : null;
+
+        if (!advancementType) {
+          const knownTypes = [
+            'ItemChoice', 'ItemGrant', 'Trait', 'HitPoints', 'ScaleValue',
+            'AbilityScoreImprovement', 'Subclass', 'Feat', 'Size', 'ModifyItem'
+          ];
+          for (const knownType of knownTypes) {
+            if ($dialog.find(`[data-type="${knownType}"]`).length) {
+              advancementType = knownType;
+              break;
+            }
+          }
+        }
 
         const titleElement = $dialog.find('h3, h4, h2').first();
         const title = (typeof titleElement?.text === 'function')
@@ -128,9 +186,11 @@ export class AdvancementManager {
           title
         };
 
-        // Selective GM skip: leave steps that still need a player choice alone
-        if (!fullAutomation && advancementStepRequiresPlayerChoice($dialog, context)) {
-          window.GAS.log.d('[AUTO-ADVANCE] Player choice required; not auto-skipping', context);
+        // Selective GM skip: informational Next only — never after a choice step,
+        // never auto-Complete (#293 UX).
+        markAdvancementChoiceControlsSeen($dialog, context);
+        if (!fullAutomation && !shouldAutoSkipAdvancementStep($dialog, context, { allowComplete: false })) {
+          window.GAS.log.d('[AUTO-ADVANCE] Not auto-skipping step', context);
           return;
         }
 
@@ -148,7 +208,7 @@ export class AdvancementManager {
           return;
         }
 
-        const clickFirstEnabled = (selector) => {
+        const clickFirstEnabled = (selector, { animate = false } = {}) => {
           if (clickedThisPass) return false;
           const candidate = $dialog.find(selector).first();
           if (candidate.length && !candidate.prop('disabled')) {
@@ -165,7 +225,7 @@ export class AdvancementManager {
               return false;
             }
             
-            candidate.click();
+            clickAdvancementNavButton(candidate, { animate: Boolean(animate && !fullAutomation) });
             clickedThisPass = true;
             return true;
           }
@@ -173,13 +233,17 @@ export class AdvancementManager {
         };
 
         if (overrideAction === 'next') {
-          if (clickFirstEnabled('[data-action="next"]')) {
+          if (clickFirstEnabled('[data-action="next"]', { animate: !fullAutomation })) {
             window.GAS.log.d('[AUTO-ADVANCE] Override clicked next button in dialog', index);
             return;
           }
         }
 
         if (overrideAction === 'complete') {
+          if (!fullAutomation) {
+            window.GAS.log.d('[AUTO-ADVANCE] Selective mode will not auto-complete', context);
+            return;
+          }
           if (clickFirstEnabled('[data-action="complete"]')) {
             window.GAS.log.d('[AUTO-ADVANCE] Override clicked complete button in dialog', index);
             return;
@@ -220,14 +284,19 @@ export class AdvancementManager {
           }
           
           window.GAS.log.d('[AUTO-ADVANCE] Clicking next button in dialog', index);
-          nextButton.click();
+          clickAdvancementNavButton(nextButton, { animate: !fullAutomation });
           clickedThisPass = true;
           return; // Exit early after clicking next
         }
         
-        // If no next button, look for "complete" button
+        // If no next button, look for "complete" button (full automation only)
         const completeButton = $dialog.find('[data-action="complete"]').first();
         if (completeButton.length && !completeButton.prop('disabled')) {
+          if (!fullAutomation) {
+            window.GAS.log.d('[AUTO-ADVANCE] Selective mode will not auto-complete', context);
+            return;
+          }
+
           // Additional validation: check if the dialog still has valid advancement data
           const currentIdForm = $dialog.find('form[data-advancement-id], form[data-id]').first();
           const currentAdvancementId = (typeof currentIdForm?.attr === 'function')
@@ -251,7 +320,9 @@ export class AdvancementManager {
         const textButton = buttons.filter((_, btn) => {
           const $btn = $(btn);
           const text = $btn.text().toLowerCase().trim();
-          return text.includes('next') || text.includes('continue') || text.includes('complete') || text.includes('finish');
+          if (text.includes('next') || text.includes('continue')) return true;
+          if (!fullAutomation) return false;
+          return text.includes('complete') || text.includes('finish');
         }).first();
         
         if (textButton.length && !textButton.prop('disabled')) {
@@ -268,7 +339,9 @@ export class AdvancementManager {
           }
           
           window.GAS.log.d('[AUTO-ADVANCE] Clicking text-based button:', textButton.text().trim());
-          textButton.click();
+          const text = textButton.text().toLowerCase().trim();
+          const isNextLike = text.includes('next') || text.includes('continue');
+          clickAdvancementNavButton(textButton, { animate: !fullAutomation && isNextLike });
           clickedThisPass = true;
           return; // Exit early after clicking text button
         }

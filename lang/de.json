@@ -198,7 +198,17 @@
       },
       "autoSkipNonChoiceAdvancements": {
         "Name": "Auswahlfreie Weiterentwicklungen überspringen",
-        "Hint": "Wenn aktiviert, überspringt Actor Studio automatisch Weiterentwicklungsschritte ohne Spielerauswahl (z. B. Skalenwerte oder feste Item-Grants). Schritte mit auswählbaren Optionen bleiben beim Spieler. Standardmäßig aus."
+        "Hint": "Wenn aktiviert, klickt Actor Studio automatisch auf Weiter bei rein informativen Schritten (z. B. Skalenwert, feste Größe oder feste Item-Grants). Schritte mit Spielerentscheidung warten immer auf ein explizites Weiter – auch nach getroffener Auswahl. Abschließen wird nie automatisch geklickt. Standardmäßig aus."
+      },
+      "autoSkipNextButtonFlashMs": {
+        "Name": "Auto-Skip Weiter-Hervorhebung (ms)",
+        "Hint": "Wie lange die Weiter-Schaltfläche hervorgehoben wird, bevor Auto-Skip sie klickt, damit Spieler den Fortschritt sehen. Nur aktiv, wenn „Auswahlfreie Weiterentwicklungen überspringen“ eingeschaltet ist."
+      },
+      "playerAdvancementSelectionGuardrails": {
+        "Name": "Spielerschutz",
+        "Hint": "Wenn aktiviert, bleiben Weiter und Abschließen gesperrt (rot, durchgestrichen), bis alle Pflichtauswahlen bei Weiterentwicklungen getroffen wurden. Optionale Auswahlen sind nicht erforderlich. Standardmäßig aus.",
+        "BlockedTooltip": "Triff zuerst alle Pflichtauswahlen, bevor du fortfährst.",
+        "BlockedNotification": "Triff zuerst alle Pflichtauswahlen bei Weiterentwicklungen, bevor du fortfährst."
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "Andere „Akteur erstellen“-Schaltfläche deaktivieren",

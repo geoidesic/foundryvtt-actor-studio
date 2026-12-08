@@ -94,6 +94,28 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
         .setting-item
           label
+            span {game.i18n.localize('GAS.Setting.autoSkipNextButtonFlashMs.Name')}
+            input(
+              type="number"
+              bind:value="{autoSkipNextButtonFlashMs}"
+              min="0"
+              max="2000"
+              step="50"
+              class="threshold-input"
+            )
+          p.hint {game.i18n.localize('GAS.Setting.autoSkipNextButtonFlashMs.Hint')}
+
+        .setting-item
+          label
+            input(
+              type="checkbox"
+              bind:checked="{playerAdvancementSelectionGuardrails}"
+            )
+            span {game.i18n.localize('GAS.Setting.playerAdvancementSelectionGuardrails.Name')}
+          p.hint {game.i18n.localize('GAS.Setting.playerAdvancementSelectionGuardrails.Hint')}
+
+        .setting-item
+          label
             span {game.i18n.localize('GAS.Setting.AdvancementCaptureTimerThreshold.Name')}
             input(
               type="number"
@@ -154,6 +176,8 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   let forceDnd5eLevelUpAutomation = safeGetSetting(MODULE_ID, 'forceDnd5eLevelUpAutomation', true);
   let disableAdvancementCapture = safeGetSetting(MODULE_ID, 'disableAdvancementCapture', false);
   let autoSkipNonChoiceAdvancements = safeGetSetting(MODULE_ID, 'autoSkipNonChoiceAdvancements', false);
+  let autoSkipNextButtonFlashMs = safeGetSetting(MODULE_ID, 'autoSkipNextButtonFlashMs', 450);
+  let playerAdvancementSelectionGuardrails = safeGetSetting(MODULE_ID, 'playerAdvancementSelectionGuardrails', false);
   let forceTakeAverageHitPoints = safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false);
   let advancementCaptureTimerThreshold = safeGetSetting(MODULE_ID, 'advancementCaptureTimerThreshold', 300);
   let enableCustomFeatSelector = safeGetSetting(MODULE_ID, 'enableCustomFeatSelector', false);
@@ -196,6 +220,8 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
       await game.settings.set(MODULE_ID, 'forceDnd5eLevelUpAutomation', forceDnd5eLevelUpAutomation);
       await game.settings.set(MODULE_ID, 'disableAdvancementCapture', disableAdvancementCapture);
       await game.settings.set(MODULE_ID, 'autoSkipNonChoiceAdvancements', autoSkipNonChoiceAdvancements);
+      await game.settings.set(MODULE_ID, 'autoSkipNextButtonFlashMs', autoSkipNextButtonFlashMs);
+      await game.settings.set(MODULE_ID, 'playerAdvancementSelectionGuardrails', playerAdvancementSelectionGuardrails);
       await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', forceTakeAverageHitPoints);
       await game.settings.set(MODULE_ID, 'advancementCaptureTimerThreshold', advancementCaptureTimerThreshold);
       await game.settings.set(MODULE_ID, 'enableCustomFeatSelector', enableCustomFeatSelector);

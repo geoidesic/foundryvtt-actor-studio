@@ -198,7 +198,17 @@
       },
       "autoSkipNonChoiceAdvancements": {
         "Name": "自動略過無選擇升級特性",
-        "Hint": "啟用後，Actor Studio 會自動略過不需玩家選擇的升級特性步驟（例如數值縮放或固定物品授予）。仍有可選項的步驟會留給玩家。預設關閉。"
+        "Hint": "啟用後，Actor Studio 會在純資訊步驟（例如數值縮放、固定體型或固定物品授予）自動點「下一步」。需要玩家決定的步驟即使選完也會等待明確的「下一步」。「完成」絕不會被自動點擊。預設關閉。"
+      },
+      "autoSkipNextButtonFlashMs": {
+        "Name": "自動略過「下一步」閃爍 (ms)",
+        "Hint": "自動略過點擊「下一步」前先高亮按鈕的時間，讓玩家看出流程在前進。僅在啟用「自動略過無選擇升級特性」時使用。"
+      },
+      "playerAdvancementSelectionGuardrails": {
+        "Name": "玩家防護欄",
+        "Hint": "啟用後，在完成所有必要升級選擇前，「下一步」與「完成」會保持鎖定（紅色、刪除線）。可選項目不需完成。預設關閉。",
+        "BlockedTooltip": "請先完成所有必要選擇再繼續。",
+        "BlockedNotification": "請先完成所有必要升級選擇再繼續。"
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "停用其他建立角色按鈕",
@@ -370,8 +380,7 @@
       },
       "ShowLevelPreviewDropdown": {
         "Name": "Show Level Preview Dropdown (Race, Background, Class)",
-        "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters.",
-      },
+        "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters."
       },
       "CharacterCreationTabOrder": {
         "Name": "角色建立分頁順序",
