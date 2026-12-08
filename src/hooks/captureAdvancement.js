@@ -1,9 +1,16 @@
 import { get } from 'svelte/store';
 import { MODULE_ID } from '~/src/helpers/constants';
-import { safeGetSetting } from '~/src/helpers/Utility';
+import { isAdvancementAutomationEnabled, localize, safeGetSetting } from '~/src/helpers/Utility';
 import { applyAppTheme, resolveFoundryTheme } from '~/src/helpers/syncAppThemeFromFoundryBody';
+import {
+  advancementMandatorySelectionsComplete,
+  isPlayerAdvancementSelectionGuardrailsEnabled,
+  markAdvancementChoiceControlsSeen
+} from '~/src/helpers/advancementChoiceDetection';
 import {  dropItemRegistry, preAdvancementSelections, race, background, characterClass, characterSubClass, newLevelValueForExistingClass } from '~/src/stores/index.js';
 import FeatSelector from '~/src/components/molecules/dnd5e/Feats/FeatSelector.svelte';
+
+const ADVANCEMENT_NEXT_BUTTON_SELECTOR = '[data-action="next"], [data-action="complete"]';
 
 const BROWSE_TARGET_SELECTOR = [
   '[data-action="browse"]',
@@ -34,6 +41,7 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
     rollButtonSelectors: [
       '[data-action="roll"]',
       '[data-action="roll-hit-points"]',
+      '[data-action="rollHitPoints"]',
       'button.rollButton',
       'button.roll-button.dice-button'
     ],
@@ -94,11 +102,31 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
     selectSelectors: [],
     buttonSelectors: [],
     selectValues: []
+  },
+  // dnd5e 6.0.x (Foundry v14) — same control family as 5.x plus rollHitPoints.
+  6: {
+    checkboxSelectors: [
+      'dnd5e-checkbox[name="useAverage"]',
+      'dnd5e-checkbox[id$="-useAverage"]'
+    ],
+    rollInputSelectors: [
+      'input.roll-result'
+    ],
+    rollButtonSelectors: [
+      '[data-action="rollHitPoints"]',
+      'button.roll-button.dice-button'
+    ],
+    radioSelectors: [],
+    selectSelectors: [],
+    buttonSelectors: [],
+    selectValues: []
   }
 };
 
 const isAppElementAppended = (appId) => {
-  const panelElement = $('#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content');
+  const panelElement = $(
+    '#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .container .content, #foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content'
+  ).first();
   return panelElement.find(`[gas-appid="${appId}"]`).length > 0;
 };
 
@@ -612,6 +640,170 @@ const forceTakeAverageHitPoints = (element, currentProcess) => {
   });
 };
 
+const getAdvancementFlowFromProcess = (currentProcess) => {
+  return currentProcess?.app?.step?.flow
+    ?? window.GAS?.advancementManager?.app?.step?.flow
+    ?? null;
+};
+
+const getAdvancementTypeFromElement = (element) => {
+  if (!element?.find) return null;
+  const typeForm = element.find('form[data-type]').first();
+  if (typeForm?.length && typeof typeForm.attr === 'function') {
+    return typeForm.attr('data-type') || null;
+  }
+  return null;
+};
+
+const setAdvancementNextButtonsGuardState = (element, incomplete) => {
+  const buttons = element.find(ADVANCEMENT_NEXT_BUTTON_SELECTOR);
+  buttons.each((_, button) => {
+    const $button = $(button);
+    if (incomplete) {
+      $button.addClass('gas-advancement-guardrail-blocked');
+      $button.attr('aria-disabled', 'true');
+      $button.prop('disabled', true);
+      $button.attr('disabled', 'disabled');
+      $button.attr(
+        'title',
+        localize('Setting.playerAdvancementSelectionGuardrails.BlockedTooltip')
+      );
+    } else {
+      $button.removeClass('gas-advancement-guardrail-blocked');
+      $button.removeAttr('aria-disabled');
+      $button.prop('disabled', false);
+      if (typeof $button.removeAttr === 'function') {
+        $button.removeAttr('disabled');
+        $button.removeAttr('title');
+      }
+    }
+  });
+};
+
+const evaluatePlayerAdvancementGuardrails = (element, currentProcess) => {
+  if (!element?.length) return true;
+  if (element[0]?.gasGuardrailEvaluating) return !element[0].gasGuardrailIncomplete;
+
+  element[0].gasGuardrailEvaluating = true;
+  try {
+    const flow = getAdvancementFlowFromProcess(currentProcess);
+    const advancementType = getAdvancementTypeFromElement(element);
+    const complete = advancementMandatorySelectionsComplete(element, {
+      advancementType,
+      flow,
+      title: element.find('h3, h4, h2').first()?.text?.()?.trim?.() || ''
+    });
+
+    element[0].gasGuardrailIncomplete = !complete;
+    setAdvancementNextButtonsGuardState(element, !complete);
+    return complete;
+  } finally {
+    element[0].gasGuardrailEvaluating = false;
+  }
+};
+
+/**
+ * When Player Guardrails are on, strike through / disable Next & Complete
+ * until mandatory advancement selections are finished (#244).
+ * Skipped during Quench/debug advancement automation.
+ */
+const clearPlayerAdvancementGuardrails = (element) => {
+  if (!element?.length) return;
+  if (element.find('.gas-advancement-guardrail-blocked').length) {
+    setAdvancementNextButtonsGuardState(element, false);
+  }
+  const root = element[0];
+  if (root?.gasGuardrailClickHandler) {
+    root.removeEventListener('click', root.gasGuardrailClickHandler, true);
+    root.gasGuardrailClickHandler = null;
+  }
+  if (root?.gasGuardrailChangeHandler) {
+    root.removeEventListener('change', root.gasGuardrailChangeHandler, true);
+    root.removeEventListener('input', root.gasGuardrailChangeHandler, true);
+    root.gasGuardrailChangeHandler = null;
+  }
+  if (root?.gasGuardrailObserver) {
+    root.gasGuardrailObserver.disconnect();
+    root.gasGuardrailObserver = null;
+  }
+};
+
+const applyPlayerAdvancementSelectionGuardrails = (element, currentProcess) => {
+  if (!isPlayerAdvancementSelectionGuardrailsEnabled() || isAdvancementAutomationEnabled()) {
+    clearPlayerAdvancementGuardrails(element);
+    return;
+  }
+
+  if (!element?.length || !element[0]) {
+    return;
+  }
+
+  evaluatePlayerAdvancementGuardrails(element, currentProcess);
+
+  const root = element[0];
+
+  if (root.gasGuardrailClickHandler) {
+    root.removeEventListener('click', root.gasGuardrailClickHandler, true);
+  }
+
+  root.gasGuardrailClickHandler = (event) => {
+    const targetButton = event.target?.closest?.(ADVANCEMENT_NEXT_BUTTON_SELECTOR);
+    if (!targetButton || !element[0]?.contains?.(targetButton)) {
+      return;
+    }
+
+    const complete = evaluatePlayerAdvancementGuardrails(element, currentProcess);
+    if (complete) return;
+
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    if (typeof event.stopPropagation === 'function') event.stopPropagation();
+    ui.notifications?.warn(
+      localize('Setting.playerAdvancementSelectionGuardrails.BlockedNotification')
+    );
+  };
+
+  root.addEventListener('click', root.gasGuardrailClickHandler, true);
+
+  if (root.gasGuardrailChangeHandler) {
+    root.removeEventListener('change', root.gasGuardrailChangeHandler, true);
+    root.removeEventListener('input', root.gasGuardrailChangeHandler, true);
+  }
+
+  root.gasGuardrailChangeHandler = () => {
+    evaluatePlayerAdvancementGuardrails(element, currentProcess);
+  };
+
+  root.addEventListener('change', root.gasGuardrailChangeHandler, true);
+  root.addEventListener('input', root.gasGuardrailChangeHandler, true);
+
+  if (root.gasGuardrailObserver) {
+    root.gasGuardrailObserver.disconnect();
+    root.gasGuardrailObserver = null;
+  }
+
+  root.gasGuardrailObserver = new MutationObserver((mutations) => {
+    const relevant = mutations.some((mutation) => {
+      if (mutation.type === 'childList') return true;
+      if (mutation.type !== 'attributes') return false;
+      const target = mutation.target;
+      if (target?.classList?.contains?.('gas-advancement-guardrail-blocked')) return false;
+      if (target?.matches?.(ADVANCEMENT_NEXT_BUTTON_SELECTOR)) return false;
+      return ['data-current', 'data-max', 'class', 'checked', 'value', 'disabled'].includes(
+        mutation.attributeName
+      );
+    });
+    if (!relevant) return;
+    evaluatePlayerAdvancementGuardrails(element, currentProcess);
+  });
+  root.gasGuardrailObserver.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-current', 'data-max', 'class', 'checked', 'value', 'disabled']
+  });
+};
+
 const interceptForcedAverageClicks = (element) => {
   if (!safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false)) {
     return;
@@ -1023,7 +1215,9 @@ export const captureAdvancement = (initial = false) => {
   }
 
   if (currentProcess) {
-    const panelElement = $('#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content');
+    const panelElement = $(
+      '#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .container .content, #foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content'
+    ).first();
     if (!isAppElementAppended(currentProcess.id)) {
       window.GAS.log.d(currentProcess);
       const element = getAdvancementElement(currentProcess);
@@ -1044,6 +1238,11 @@ export const captureAdvancement = (initial = false) => {
         interceptForcedAverageClicks(element);
 
         forceTakeAverageHitPoints(element, currentProcess);
+        markAdvancementChoiceControlsSeen(element, {
+          advancementType: getAdvancementTypeFromElement(element),
+          flow: getAdvancementFlowFromProcess(currentProcess)
+        });
+        applyPlayerAdvancementSelectionGuardrails(element, currentProcess);
       } else {
         window.GAS.log.w('[gas.captureAdvancement] No element found from getAdvancementElement');
       }
@@ -1054,6 +1253,11 @@ export const captureAdvancement = (initial = false) => {
       watchAdvancementSubtitleLevel(existingElement, currentProcess);
       interceptForcedAverageClicks(existingElement);
       forceTakeAverageHitPoints(existingElement, currentProcess);
+      markAdvancementChoiceControlsSeen(existingElement, {
+        advancementType: getAdvancementTypeFromElement(existingElement),
+        flow: getAdvancementFlowFromProcess(currentProcess)
+      });
+      applyPlayerAdvancementSelectionGuardrails(existingElement, currentProcess);
     }
   } else {
     window.GAS.log.w('[gas.captureAdvancement] No currentProcess available');

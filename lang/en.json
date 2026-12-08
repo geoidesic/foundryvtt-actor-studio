@@ -198,7 +198,17 @@
       },
       "autoSkipNonChoiceAdvancements": {
         "Name": "Auto-Skip Non-Choice Advancements",
-        "Hint": "When enabled, Actor Studio automatically advances through advancement steps that do not require a player choice (for example Scale Value or fixed Item Grants). Steps with selectable options are left for the player. Off by default."
+        "Hint": "When enabled, Actor Studio automatically clicks Next on informational advancement steps (for example Scale Value, fixed Size, or fixed Item Grants). Steps that need a player decision always wait for an explicit Next, even after the selection is filled. Complete is never auto-clicked. Off by default."
+      },
+      "autoSkipNextButtonFlashMs": {
+        "Name": "Auto-Skip Next Flash (ms)",
+        "Hint": "How long to highlight the Next button before auto-skip clicks it, so players can see the step advancing. Only used when Auto-Skip Non-Choice Advancements is enabled."
+      },
+      "playerAdvancementSelectionGuardrails": {
+        "Name": "Player Guardrails",
+        "Hint": "When enabled, Next and Complete stay blocked (red, struck through) until all mandatory advancement selections are made. Optional choices are not required. Off by default.",
+        "BlockedTooltip": "Complete all mandatory selections before continuing.",
+        "BlockedNotification": "Complete all mandatory advancement selections before continuing."
       },
       "DisableOtherActorCreationOptionsForPlayers": {
         "Name": "Disable other Create Actor button",

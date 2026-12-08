@@ -68,6 +68,24 @@ export function registerProgressionSettings() {
     default: false
   });
 
+  game.settings.register(MODULE_ID, 'autoSkipNextButtonFlashMs', {
+    name: game.i18n.localize('GAS.Setting.autoSkipNextButtonFlashMs.Name'),
+    hint: game.i18n.localize('GAS.Setting.autoSkipNextButtonFlashMs.Hint'),
+    scope: 'world',
+    config: false,
+    type: Number,
+    default: 450
+  });
+
+  game.settings.register(MODULE_ID, 'playerAdvancementSelectionGuardrails', {
+    name: game.i18n.localize('GAS.Setting.playerAdvancementSelectionGuardrails.Name'),
+    hint: game.i18n.localize('GAS.Setting.playerAdvancementSelectionGuardrails.Hint'),
+    scope: 'world',
+    config: false,
+    type: Boolean,
+    default: false
+  });
+
   game.settings.register(MODULE_ID, 'advancementCaptureTimerThreshold', {
     name: game.i18n.localize('GAS.Setting.AdvancementCaptureTimerThreshold.Name'),
     hint: game.i18n.localize('GAS.Setting.AdvancementCaptureTimerThreshold.Hint'),

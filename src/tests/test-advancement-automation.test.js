@@ -45,6 +45,8 @@ vi.mock('~/src/helpers/Utility', () => ({
 
 vi.mock('~/src/helpers/advancementChoiceDetection', () => ({
   shouldRunAdvancementAutoAdvance: vi.fn((fullAutomation) => Boolean(fullAutomation || global.window?.GAS?.autoSkipNonChoice)),
+  markAdvancementChoiceControlsSeen: vi.fn(() => false),
+  shouldAutoSkipAdvancementStep: vi.fn(() => !global.window?.GAS?.mockRequiresChoice),
   advancementStepRequiresPlayerChoice: vi.fn(() => Boolean(global.window?.GAS?.mockRequiresChoice))
 }));
 
@@ -355,6 +357,7 @@ describe('Advancement Automation in Debug Mode', () => {
   });
 
   it('should auto-skip non-choice steps when selective setting is on', async () => {
+    vi.useFakeTimers();
     const nextButtonClickSpy = vi.fn();
     const dialog = { mockDialog: true };
     window.GAS.debug = false;
@@ -364,6 +367,17 @@ describe('Advancement Automation in Debug Mode', () => {
     const { advancementStepRequiresPlayerChoice } = await import('~/src/helpers/advancementChoiceDetection');
     advancementStepRequiresPlayerChoice.mockReturnValue(false);
 
+    const nextButton = {
+      length: 1,
+      0: { style: { setProperty: vi.fn() } },
+      prop: (prop) => (prop === 'disabled' ? false : undefined),
+      click: nextButtonClickSpy,
+      addClass: vi.fn(function addClass() { return this; }),
+      removeClass: vi.fn(function removeClass() { return this; }),
+      attr: vi.fn(function attr() { return this; }),
+      removeAttr: vi.fn(function removeAttr() { return this; })
+    };
+
     global.$ = vi.fn((selector) => {
       if (selector === dialog) {
         return {
@@ -371,11 +385,7 @@ describe('Advancement Automation in Debug Mode', () => {
             if (subSelector === '[data-action="next"]') {
               return {
                 length: 1,
-                first: () => ({
-                  length: 1,
-                  prop: (prop) => prop === 'disabled' ? false : undefined,
-                  click: nextButtonClickSpy
-                })
+                first: () => nextButton
               };
             }
             if (subSelector === 'form[data-advancement-id], form[data-id]' || subSelector === 'form[data-type]') {
@@ -414,7 +424,11 @@ describe('Advancement Automation in Debug Mode', () => {
     const manager = new AdvancementManager({ length: 1 }, { set: vi.fn() }, () => mockPanel);
     manager.autoAdvanceSteps();
 
+    expect(nextButton.addClass).toHaveBeenCalledWith('gas-auto-skip-flash');
+    expect(nextButtonClickSpy).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
     expect(nextButtonClickSpy).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it('should not auto-skip steps that require a player choice when selective setting is on', async () => {
@@ -479,7 +493,7 @@ describe('Advancement Automation in Debug Mode', () => {
 
     expect(nextButtonClickSpy).not.toHaveBeenCalled();
     expect(window.GAS.log.d).toHaveBeenCalledWith(
-      expect.stringContaining('[AUTO-ADVANCE] Player choice required'),
+      expect.stringContaining('[AUTO-ADVANCE] Not auto-skipping step'),
       expect.any(Object)
     );
   });
