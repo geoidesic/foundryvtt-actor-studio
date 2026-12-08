@@ -13,6 +13,7 @@ const __dirname = path.dirname(__filename);
 const packageJsonPath = path.join(__dirname, 'package.json');
 const moduleJsonPath = path.join(__dirname, 'module.json');
 const REPO_BASE = 'https://github.com/geoidesic/foundryvtt-actor-studio';
+const GH_REPO = 'geoidesic/foundryvtt-actor-studio';
 const NEXT_MANIFEST_URL = 'https://raw.githubusercontent.com/geoidesic/foundryvtt-actor-studio/next/module.json';
 const STABLE_MANIFEST_URL = `${REPO_BASE}/releases/latest/download/module.json`;
 
@@ -145,13 +146,27 @@ const remoteTagExists = (tag) => {
 
 const replaceExistingSuffixRelease = (tag, dryRun = false) => {
     const prefix = dryRun ? '🔍 Would' : '🔄';
+    const repoFlag = `-R ${GH_REPO}`;
 
     console.log(`${prefix} delete existing GitHub release ${tag} (if present)`);
     if (!dryRun) {
+        let releaseExists = false;
         try {
-            execSync(`gh release delete ${tag} -y`, { stdio: 'inherit' });
-            console.log(`✅ Deleted GitHub release ${tag}`);
+            execSync(`gh release view ${tag} ${repoFlag}`, { stdio: 'pipe' });
+            releaseExists = true;
         } catch {
+            releaseExists = false;
+        }
+
+        if (releaseExists) {
+            try {
+                execSync(`gh release delete ${tag} -y ${repoFlag}`, { stdio: 'inherit' });
+                console.log(`✅ Deleted GitHub release ${tag}`);
+            } catch (error) {
+                console.error(`❌ Failed to delete GitHub release ${tag}: ${error.message}`);
+                process.exit(1);
+            }
+        } else {
             console.log(`ℹ️  No GitHub release to delete for ${tag}`);
         }
     }
@@ -162,8 +177,14 @@ const replaceExistingSuffixRelease = (tag, dryRun = false) => {
             execSync(`git tag -d ${tag}`, { stdio: 'inherit' });
             console.log(`✅ Deleted local tag ${tag}`);
         }
-    } else if (remoteTagExists(tag)) {
-        console.log(`ℹ️  Remote tag ${tag} exists without local copy — will overwrite with force push`);
+    }
+
+    if (remoteTagExists(tag)) {
+        console.log(`${prefix} delete remote tag ${tag}`);
+        if (!dryRun) {
+            execSync(`git push origin :refs/tags/${tag}`, { stdio: 'inherit' });
+            console.log(`✅ Deleted remote tag ${tag}`);
+        }
     }
 };
 
@@ -623,11 +644,18 @@ if (isDraft) {
     newVersion = currentVersion; // Drafts use current version, no increment
     console.log(`🚀 Creating draft release with current version: ${currentVersion} (DRAFT - no version bump)`);
 } else if (isSuffixRelease) {
-    if (!isStableVersion(currentVersion)) {
-        console.error(`❌ Suffix release requires stable package version x.y.z. Found: ${currentVersion}`);
+    // aura keeps package.json via merge=ours (dependency pins). module.json merges
+    // from main, so it tracks the shipped main version used for the suffix tag.
+    const moduleJson = JSON.parse(fs.readFileSync(moduleJsonPath, 'utf8'));
+    const suffixBaseVersion = moduleJson.version;
+    if (!isStableVersion(suffixBaseVersion)) {
+        console.error(`❌ Suffix release requires stable module.json version x.y.z. Found: ${suffixBaseVersion}`);
         process.exit(1);
     }
-    newVersion = `${currentVersion}-${releaseSuffix}`;
+    if (suffixBaseVersion !== currentVersion) {
+        console.warn(`⚠️  package.json is ${currentVersion} but module.json is ${suffixBaseVersion} (normal with merge=ours). Using module.json for suffix tag.`);
+    }
+    newVersion = `${suffixBaseVersion}-${releaseSuffix}`;
     console.log(`🚀 Creating suffix release tag: ${newVersion} (no semver bump)`);
 } else {
     newVersion = incrementVersion(currentVersion, versionType, isPreRelease, isFinalize);
@@ -819,11 +847,11 @@ fs.writeFileSync(releaseNotesPath, ogSafeReleaseNotes);
 const releaseTypeText = isDraft ? ' (draft)' : (isPreRelease || isSuffixRelease) ? ' (pre-release)' : '';
 if (isDryRun) {
     console.log(`🔍 Would create GitHub release${releaseTypeText}`);
-    console.log(`🔍 Command: gh release create ${newVersion} --title "Version ${newVersion}"${isDraft ? ' --draft' : ''}${(isPreRelease || isSuffixRelease) ? ' --prerelease' : ''}${isSuffixRelease ? ' --latest=false' : ''}`);
+    console.log(`🔍 Command: gh release create ${newVersion} --repo ${GH_REPO} --title "Version ${newVersion}"${isDraft ? ' --draft' : ''}${(isPreRelease || isSuffixRelease) ? ' --prerelease' : ''}${isSuffixRelease ? ' --latest=false' : ''}`);
 } else {
     console.log(`📦 Creating GitHub release${releaseTypeText}...`);
     try {
-        let ghCommand = `gh release create ${newVersion} --title "Version ${newVersion}" --notes-file ${releaseNotesPath}`;
+        let ghCommand = `gh release create ${newVersion} --repo ${GH_REPO} --title "Version ${newVersion}" --notes-file ${releaseNotesPath}`;
         if (isDraft) {
             ghCommand += ' --draft';
         }
