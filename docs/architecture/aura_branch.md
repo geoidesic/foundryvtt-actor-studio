@@ -52,7 +52,7 @@ Behavior:
 
 - Target branch name equals the suffix (`aura`).
 - Merges latest `main` into `aura` before tagging (when not `--dry-run`).
-- Tag form: `{package.json version}-{suffix}` (e.g. `2.9.5-aura`) — **no semver bump** in `package.json`.
+- Tag form: `{module.json version}-{suffix}` (e.g. `2.12.0-aura`) — **no semver bump**. Uses `module.json` (merged from `main`), not `package.json` (`merge=ours` keeps aura dependency pins / a stale version field).
 - Skips build/commit steps used for normal releases (suffix flow is tag-oriented).
 - Reinstalls dependencies on the suffix branch after merge.
 - Re-publishing the same suffix tag automatically deletes the old GitHub release, replaces the tag (force push), and recreates the pre-release so CI runs again.

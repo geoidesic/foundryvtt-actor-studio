@@ -94,10 +94,11 @@ Creates a special prerelease tag for a named branch.
 
 - use `--suffix <name>` instead of a version increment
 - does not bump the package version
-- derives the tag as `<current-version>-<suffix>`
+- derives the tag as `<module.json version>-<suffix>` (not `package.json`, which may stay stale on suffix branches with `merge=ours`)
 - always creates a prerelease on a suffix branch
 - does not update package/module versions or build if the suffix mode is enabled
 - marks the release as `--latest=false` on GitHub
+- re-publish deletes the GitHub release and remote tag via an explicit `-R` repo before recreating them
 
 Example:
 
@@ -158,7 +159,7 @@ Production releases do not auto-merge `next` into `main`.
 - `pre` adds or increments `-beta.N` on the next stable version
 - `finalize` turns a valid prerelease into a stable version
 - `draft` keeps the current version unchanged
-- `--suffix` appends the suffix to the stable `package.json` version
+- `--suffix` appends the suffix to the stable `module.json` version
 
 Suffix releases and drafts do not modify `package.json` or `module.json` versions.
 
