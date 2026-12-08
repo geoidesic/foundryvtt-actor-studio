@@ -326,6 +326,17 @@ export class AdvancementManager {
 
     //- if advancements are enabled handle advancement capture
     if (!safeGetSetting(MODULE_ID, 'disableAdvancementCapture', false)) {
+      // Items with no advancements (or grants that never open a manager) never populate
+      // the panel. Without this early exit, isTabContentEmpty waits forever for
+      // _advancementPanelHadContent (#289 / #201).
+      const panel = this._getPanel();
+      const capturedHtml = typeof panel?.html === 'function' ? (panel.html()?.trim() ?? '') : '';
+      if (!capturedHtml) {
+        window.GAS.log.d('[ADVANCEMENT MANAGER] no advancement UI after capture window; continuing');
+        this.monitoringPromise = null;
+        return;
+      }
+
       window.GAS.log.d('[ADVANCEMENT MANAGER] waiting for advancements tab to be empty');
       await this.waitForEmptyTab('advancements');
       window.GAS.log.d('[ADVANCEMENT MANAGER] advancements tab is empty');

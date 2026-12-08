@@ -1899,9 +1899,9 @@ export function itemHasAdvancementChoices(item) {
 
 export const isAdvancementsForLevelInItem = (level, item) => {
   // where structure is like system.advancement = [{level: 1, ...}]
-  const adv = item?.system?.advancement.find(adv => adv.level === level)
-  if (adv) return true;
-  return false
+  // dnd5e 5.2+ may store advancements as a Collection, not an Array
+  const advancements = advancementEntriesToArray(item?.system?.advancement);
+  return advancements.some(adv => adv.level === level);
 }
 
 // truncate string
