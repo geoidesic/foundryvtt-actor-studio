@@ -9,3 +9,4 @@ node_modules/
 dist/
 docs/plans
 tmp
+release-notes.md

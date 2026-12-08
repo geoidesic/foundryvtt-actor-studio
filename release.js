@@ -3,11 +3,21 @@ import { execSync } from 'child_process';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import fetch from 'node-fetch';
 
 // Get the current directory of the script
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const nodeMajor = Number.parseInt(process.versions.node.split('.')[0], 10);
+if (!Number.isFinite(nodeMajor) || nodeMajor < 22) {
+    console.error(`❌ release.js requires Node.js >= 22 (found v${process.versions.node}). Run: nvm use 24`);
+    process.exit(1);
+}
+
+if (typeof globalThis.fetch !== 'function') {
+    console.error('❌ Global fetch is unavailable. Use Node.js >= 22.');
+    process.exit(1);
+}
 
 // Define paths to package.json and module.json
 const packageJsonPath = path.join(__dirname, 'package.json');
@@ -266,7 +276,10 @@ const getUnslothBaseUrl = () =>
 // Function to check if Ollama is running
 const checkOllamaStatus = async () => {
     try {
-        const response = await fetch('http://127.0.0.1:11434/', { method: 'GET', timeout: 5000 });
+        const response = await fetch('http://127.0.0.1:11434/', {
+            method: 'GET',
+            signal: AbortSignal.timeout(5000),
+        });
         return response.ok;
     } catch (error) {
         console.error('Ollama server is not running or unreachable:', error.message);
@@ -277,7 +290,10 @@ const checkOllamaStatus = async () => {
 // Function to check if Unsloth Studio is running
 const checkUnslothStatus = async () => {
     try {
-        const response = await fetch(`${getUnslothBaseUrl()}/api/health`, { method: 'GET', timeout: 5000 });
+        const response = await fetch(`${getUnslothBaseUrl()}/api/health`, {
+            method: 'GET',
+            signal: AbortSignal.timeout(5000),
+        });
         return response.ok;
     } catch (error) {
         console.error('Unsloth Studio is not running or unreachable:', error.message);
@@ -344,7 +360,7 @@ const callOllama = async (commitMessages) => {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-            timeout: 30000
+            signal: AbortSignal.timeout(30000),
         });
 
         if (!response.ok) throw new Error(`Ollama error: ${response.status} - ${await response.text()}`);
@@ -377,7 +393,7 @@ const callUnsloth = async (commitMessages) => {
         const modelsResponse = await fetch(`${base}/v1/models`, {
             method: 'GET',
             headers,
-            timeout: 10000,
+            signal: AbortSignal.timeout(10000),
         });
         if (!modelsResponse.ok) {
             throw new Error(`Unsloth models error: ${modelsResponse.status} - ${await modelsResponse.text()}`);
@@ -399,7 +415,7 @@ const callUnsloth = async (commitMessages) => {
                 max_tokens: 150,
                 messages: [{ role: 'user', content: prompt }],
             }),
-            timeout: 30000,
+            signal: AbortSignal.timeout(30000),
         });
 
         if (!response.ok) throw new Error(`Unsloth error: ${response.status} - ${await response.text()}`);
@@ -804,19 +820,28 @@ if (!isDraft) {
     console.log('📌 No git changes to push for draft release');
 }
 
-// Create a temporary file for release notes
-const releaseNotesPath = path.join(__dirname, 'release-notes.md');
+// Write release notes outside the repo so a failed run cannot dirty git status
+const releaseNotesPath = path.join(os.tmpdir(), `gas-release-notes-${process.pid}.md`);
 fs.writeFileSync(releaseNotesPath, ogSafeReleaseNotes);
+
+const cleanupReleaseNotes = () => {
+    try {
+        fs.unlinkSync(releaseNotesPath);
+    } catch {
+        // ignore missing temp file
+    }
+};
 
 // Create GitHub release
 const releaseTypeText = isDraft ? ' (draft)' : (isPreRelease || isSuffixRelease) ? ' (pre-release)' : '';
 if (isDryRun) {
     console.log(`🔍 Would create GitHub release${releaseTypeText}`);
     console.log(`🔍 Command: gh release create ${newVersion} --title "Version ${newVersion}"${isDraft ? ' --draft' : ''}${(isPreRelease || isSuffixRelease) ? ' --prerelease' : ''}${isSuffixRelease ? ' --latest=false' : ''}`);
+    cleanupReleaseNotes();
 } else {
     console.log(`📦 Creating GitHub release${releaseTypeText}...`);
     try {
-        let ghCommand = `gh release create ${newVersion} --title "Version ${newVersion}" --notes-file ${releaseNotesPath}`;
+        let ghCommand = `gh release create ${newVersion} --title "Version ${newVersion}" --notes-file ${JSON.stringify(releaseNotesPath)}`;
         if (isDraft) {
             ghCommand += ' --draft';
         }
@@ -831,18 +856,13 @@ if (isDryRun) {
         const releaseTypeMsg = isDraft ? 'draft' : (isPreRelease || isSuffixRelease) ? 'pre-release' : 'release';
         console.log(`✅ GitHub ${releaseTypeMsg} created for ${newVersion}`);
     } catch (error) {
+        cleanupReleaseNotes();
         console.error('❌ Error creating GitHub release:', error.message);
         console.log('You may need to install GitHub CLI (gh) or authenticate it.');
         console.log('To install: https://cli.github.com/');
         process.exit(1);
     }
-}
-
-// Clean up
-try {
-    fs.unlinkSync(releaseNotesPath);
-} catch (error) {
-    console.error('❌ Error removing temporary release notes file:', error);
+    cleanupReleaseNotes();
 }
 
 if (isSuffixRelease) {
