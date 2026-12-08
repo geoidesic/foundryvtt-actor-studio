@@ -216,11 +216,12 @@ jobs:
         if: "github.event.release.prerelease && contains(github.event.release.tag_name, '-beta.')"
         run: echo "Repository preparation completed."
 
-      # Post full-release notes to Discord (skip prereleases / suffix tags)
+      # Post full-release link to Discord so Discord can unfurl the GitHub card
       - name: Notify Discord
         if: "!github.event.release.prerelease"
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
         run: |
           if [ -z "$DISCORD_WEBHOOK_URL" ]; then
             echo "DISCORD_WEBHOOK_URL secret not set; skipping Discord notify."
@@ -233,25 +234,9 @@ jobs:
           import urllib.error
           import urllib.request
 
-          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
-              event = json.load(f)
-
-          release = event["release"]
-          body = (release.get("body") or "").strip() or "No release notes."
-          # Discord embed description limit is 4096
-          if len(body) > 3900:
-              body = body[:3900].rstrip() + "\n\n…"
-
           payload = {
               "username": "Actor Studio Releases",
-              "embeds": [
-                  {
-                      "title": release.get("name") or release["tag_name"],
-                      "url": release["html_url"],
-                      "description": body,
-                      "color": 0x5865F2,
-                  }
-              ],
+              "content": os.environ["RELEASE_URL"],
           }
 
           req = urllib.request.Request(
