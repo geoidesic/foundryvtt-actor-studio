@@ -167,8 +167,9 @@ Suffix releases and drafts do not modify `package.json` or `module.json` version
 The script builds release notes by summarizing commit messages since the previous tag.
 
 - it filters out routine release commit messages and manifest/version-only commits
-- it attempts to generate a summary with Ollama if the Ollama server is available
-- if Ollama is unavailable or fails, it falls back to a plain bullet list of commit messages
+- it attempts to generate a summary with a local LLM: Ollama first, then Unsloth Studio if available
+- Unsloth uses `UNSLOTH_STUDIO_URL` (default `http://127.0.0.1:8888`) and `UNSLOTH_API_KEY` or a remembered local Unsloth API key
+- if neither local LLM is available or both fail, it falls back to a plain bullet list of commit messages
 
 ## Requirements and validations
 

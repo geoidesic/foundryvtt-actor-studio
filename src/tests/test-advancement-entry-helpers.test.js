@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { getAdvancementEntryCount, advancementEntriesToArray } from '~/src/helpers/Utility.js';
+import {
+  getAdvancementEntryCount,
+  advancementEntriesToArray,
+  isAdvancementsForLevelInItem,
+} from '~/src/helpers/Utility.js';
 
 describe('getAdvancementEntryCount', () => {
   it('returns 0 for nullish', () => {
@@ -33,5 +37,28 @@ describe('advancementEntriesToArray', () => {
       ['b', { id: 'b' }],
     ]);
     expect(advancementEntriesToArray(col)).toEqual([{ id: 'a' }, { id: 'b' }]);
+  });
+});
+
+describe('isAdvancementsForLevelInItem', () => {
+  it('returns false when item has no advancements', () => {
+    expect(isAdvancementsForLevelInItem(1, { system: { advancement: [] } })).toBe(false);
+    expect(isAdvancementsForLevelInItem(1, { system: {} })).toBe(false);
+    expect(isAdvancementsForLevelInItem(1, null)).toBe(false);
+  });
+
+  it('finds matching level in array advancements', () => {
+    const item = { system: { advancement: [{ level: 1 }, { level: 3 }] } };
+    expect(isAdvancementsForLevelInItem(1, item)).toBe(true);
+    expect(isAdvancementsForLevelInItem(2, item)).toBe(false);
+  });
+
+  it('finds matching level in Collection-like advancements', () => {
+    const col = new Map([
+      ['a', { level: 1 }],
+      ['b', { level: 5 }],
+    ]);
+    expect(isAdvancementsForLevelInItem(5, { system: { advancement: col } })).toBe(true);
+    expect(isAdvancementsForLevelInItem(2, { system: { advancement: col } })).toBe(false);
   });
 });

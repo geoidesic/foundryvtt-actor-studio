@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { execSync } from 'child_process';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fetch from 'node-fetch';
@@ -263,6 +264,12 @@ const incrementVersion = (version, type, isPreRelease = false, isFinalize = fals
 
 
 
+const RELEASE_NOTES_SUMMARY_PROMPT = (commitMessages) =>
+    `Summarize the following commit messages in a concise paragraph or (if more relevant) in a list of bullet points. Use definitive, factual statements based solely on the content of the messages, avoiding speculative language such as "likely due to," "possibly," or "might have." Write in a professional tone suitable for release notes:\n\n${commitMessages.join('\n')}`;
+
+const getUnslothBaseUrl = () =>
+    (process.env.UNSLOTH_STUDIO_URL || 'http://127.0.0.1:8888').replace(/\/$/, '');
+
 // Function to check if Ollama is running
 const checkOllamaStatus = async () => {
     try {
@@ -274,14 +281,64 @@ const checkOllamaStatus = async () => {
     }
 };
 
+// Function to check if Unsloth Studio is running
+const checkUnslothStatus = async () => {
+    try {
+        const response = await fetch(`${getUnslothBaseUrl()}/api/health`, { method: 'GET', timeout: 5000 });
+        return response.ok;
+    } catch (error) {
+        console.error('Unsloth Studio is not running or unreachable:', error.message);
+        return false;
+    }
+};
+
+const resolveUnslothApiKey = () => {
+    if (process.env.UNSLOTH_API_KEY) {
+        return process.env.UNSLOTH_API_KEY;
+    }
+
+    const base = getUnslothBaseUrl();
+    const authDir = path.join(os.homedir(), '.unsloth', 'studio', 'auth');
+    const cachePath = path.join(authDir, 'agent_api_key.json');
+
+    try {
+        if (fs.existsSync(cachePath)) {
+            const cache = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+            const entry = cache?.servers?.[base];
+            const candidates = [
+                ...(Array.isArray(entry?.saved) ? entry.saved : []),
+                ...(Array.isArray(entry?.minted) ? entry.minted : []),
+                ...(Array.isArray(entry) ? entry : []),
+            ].filter((key) => typeof key === 'string' && key.length > 0);
+            if (candidates[0]) return candidates[0];
+        }
+    } catch (error) {
+        console.warn('Could not read Unsloth agent API key cache:', error.message);
+    }
+
+    try {
+        if (fs.existsSync(authDir)) {
+            const cliKeyFile = fs.readdirSync(authDir).find((name) => name.startsWith('.cli_api_key_'));
+            if (cliKeyFile) {
+                const key = fs.readFileSync(path.join(authDir, cliKeyFile), 'utf8').trim();
+                if (key) return key;
+            }
+        }
+    } catch (error) {
+        console.warn('Could not read Unsloth CLI API key:', error.message);
+    }
+
+    return null;
+};
+
 // Function to call Ollama for summarization
 const callOllama = async (commitMessages) => {
     try {
         if (!commitMessages || commitMessages.length === 0) {
             throw new Error('No commit messages to summarize.');
         }
-        const prompt = `Summarize the following commit messages in a concise paragraph or (if more relevant) in a list of bullet points. Use definitive, factual statements based solely on the content of the messages, avoiding speculative language such as "likely due to," "possibly," or "might have." Write in a professional tone suitable for release notes:\n\n${commitMessages.join('\n')}`;
-        
+        const prompt = RELEASE_NOTES_SUMMARY_PROMPT(commitMessages);
+
         const payload = {
             model: 'qwen2.5:7b',
             prompt: prompt,
@@ -289,14 +346,14 @@ const callOllama = async (commitMessages) => {
             temperature: 0.7,
             stream: false
         };
-        
+
         const response = await fetch('http://127.0.0.1:11434/api/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
             timeout: 30000
         });
-        
+
         if (!response.ok) throw new Error(`Ollama error: ${response.status} - ${await response.text()}`);
         const data = await response.json();
         return data.response.trim();
@@ -306,7 +363,86 @@ const callOllama = async (commitMessages) => {
     }
 };
 
-// Function to generate release notes with Ollama and fallback
+// Function to call Unsloth Studio (OpenAI-compatible) for summarization
+const callUnsloth = async (commitMessages) => {
+    try {
+        if (!commitMessages || commitMessages.length === 0) {
+            throw new Error('No commit messages to summarize.');
+        }
+
+        const apiKey = resolveUnslothApiKey();
+        if (!apiKey) {
+            throw new Error('No Unsloth API key found (set UNSLOTH_API_KEY or use a remembered local key).');
+        }
+
+        const base = getUnslothBaseUrl();
+        const headers = {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+        };
+
+        const modelsResponse = await fetch(`${base}/v1/models`, {
+            method: 'GET',
+            headers,
+            timeout: 10000,
+        });
+        if (!modelsResponse.ok) {
+            throw new Error(`Unsloth models error: ${modelsResponse.status} - ${await modelsResponse.text()}`);
+        }
+
+        const modelsData = await modelsResponse.json();
+        const model = modelsData?.data?.[0]?.id;
+        if (!model) {
+            throw new Error('Unsloth Studio has no loaded model available for chat completions.');
+        }
+
+        const prompt = RELEASE_NOTES_SUMMARY_PROMPT(commitMessages);
+        const response = await fetch(`${base}/v1/chat/completions`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                model,
+                temperature: 0.7,
+                max_tokens: 150,
+                messages: [{ role: 'user', content: prompt }],
+            }),
+            timeout: 30000,
+        });
+
+        if (!response.ok) throw new Error(`Unsloth error: ${response.status} - ${await response.text()}`);
+        const data = await response.json();
+        const content = data?.choices?.[0]?.message?.content;
+        return typeof content === 'string' ? content.trim() : null;
+    } catch (error) {
+        console.error('Error calling Unsloth:', error.message);
+        return null;
+    }
+};
+
+// Prefer Ollama, then Unsloth; use whichever returns a summary
+const summarizeCommitsWithLocalLlm = async (commitMessages) => {
+    const ollamaRunning = await checkOllamaStatus();
+    if (ollamaRunning) {
+        const summary = await callOllama(commitMessages);
+        if (summary) return { summary, provider: 'Ollama' };
+        console.log('Ollama did not return a valid summary.');
+    } else {
+        console.warn('Ollama server is not running or unreachable.');
+    }
+
+    const unslothRunning = await checkUnslothStatus();
+    if (unslothRunning) {
+        const summary = await callUnsloth(commitMessages);
+        if (summary) return { summary, provider: 'Unsloth' };
+        console.log('Unsloth did not return a valid summary.');
+    } else {
+        console.warn('Unsloth Studio is not running or unreachable.');
+    }
+
+    return null;
+};
+
+// Function to generate release notes with local LLM and fallback
 const generateReleaseNotesWithFallback = async (previousTag) => {
     let commitMessages = [];
     try {
@@ -317,8 +453,8 @@ const generateReleaseNotesWithFallback = async (previousTag) => {
             : `git log --pretty=format:"%s" -n 50`;
         let logOutput = execSync(gitLogCommand).toString().trim();
         commitMessages = logOutput
-            ? logOutput.split('\n').filter(msg => 
-                msg && 
+            ? logOutput.split('\n').filter(msg =>
+                msg &&
                 !msg.match(/^(Release|chore: build and bump version)/) &&
                 !msg.match(/^\d+\.\d+\.\d+ manifest$/) &&
                 !msg.match(/^v\d+\.\d+\.\d+$/)
@@ -331,8 +467,8 @@ const generateReleaseNotesWithFallback = async (previousTag) => {
             gitLogCommand = `git log --pretty=format:"%s" -n 10`;
             logOutput = execSync(gitLogCommand).toString().trim();
             commitMessages = logOutput
-                ? logOutput.split('\n').filter(msg => 
-                    msg && 
+                ? logOutput.split('\n').filter(msg =>
+                    msg &&
                     !msg.match(/^(Release|chore: build and bump version)/) &&
                     !msg.match(/^\d+\.\d+\.\d+ manifest$/) &&
                     !msg.match(/^v\d+\.\d+\.\d+$/)
@@ -347,22 +483,13 @@ const generateReleaseNotesWithFallback = async (previousTag) => {
             return generateReleaseNotes(commitMessages, previousTag);
         }
 
-        // Check if Ollama is running before calling it
-        const ollamaRunning = await checkOllamaStatus();
-        if (!ollamaRunning) {
-            console.warn('Ollama server is not running or unreachable. Falling back to raw commit list.');
-            return generateReleaseNotes(commitMessages, previousTag);
-        }
-
-        const aiSummary = await callOllama(commitMessages);
-        if (aiSummary) {
-            console.log('Release notes successfully generated using Ollama.');
-            return `## Release Notes\n\n${aiSummary}`;
-        } else {
-            console.log('Ollama did not return a valid summary.');
+        const aiResult = await summarizeCommitsWithLocalLlm(commitMessages);
+        if (aiResult?.summary) {
+            console.log(`Release notes successfully generated using ${aiResult.provider}.`);
+            return `## Release Notes\n\n${aiResult.summary}`;
         }
     } catch (error) {
-        console.error('Error generating release notes with Ollama:', error);
+        console.error('Error generating release notes with local LLM:', error);
     }
 
     console.log('Falling back to generating release notes from commit messages.');
