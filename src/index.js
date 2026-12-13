@@ -99,6 +99,13 @@ Hooks.on("quenchReady", async (quench) => {
 
 Hooks.once("ready", (app, html, data) => {
   ready(app, html, data);
+
+  // Register DT rank settings as soon as Foundry is ready (do not wait solely on membershipReady).
+  // membershipReady remains a second pass in case ranks appear later.
+  if (game.modules.get('donation-tracker')?.active) {
+    window.GAS.log.i('Checking for Donation Tracker module: Found');
+    DonationTrackerGameSettings.init();
+  }
   
   // Only send the first usage tracking event (module_loaded or session_start)
   if (window.GASUsageTracker && !window.GASUsageTracker._hasTrackedFirstEvent) {
@@ -136,11 +143,9 @@ Hooks.on('gas.captureAdvancement', (initial = false) => {
   }
 });
 
-//- donation-tracker integration
-Hooks.once("membershipReady", (app, html, data) => {
-  const dtExists = game.modules.get('donation-tracker')?.active
-  window.GAS.log.i('Checking for Donation Tracker module: ', dtExists ? 'Found' : 'Not Found');
-  if (dtExists) {
+//- donation-tracker integration (second pass once membership ranks are live)
+Hooks.on("membershipReady", () => {
+  if (game.modules.get('donation-tracker')?.active) {
     DonationTrackerGameSettings.init();
   }
 });
