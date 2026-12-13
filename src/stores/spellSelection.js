@@ -2,7 +2,11 @@ import { writable, derived, get } from 'svelte/store';
 import { MODULE_ID } from '~/src/helpers/constants';
 import { getPacksFromSettings, extractItemsFromPacksAsync, advancementEntriesToArray } from '~/src/helpers/Utility';
 import { readOnlyTabs, characterClass, characterSubClass, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, classUuidForLevelUp } from '~/src/stores/index';
-import { determineSpellListClass, parseSpellcastingFromDescription } from '~/src/helpers/LevelUpStateMachine';
+import {
+  determineSpellListClass,
+  parseSpellcastingFromDescription,
+  resolveSpellSourceClassIdentifier
+} from '~/src/helpers/LevelUpStateMachine';
 import { collectTcrSpellClassUuids } from '~/src/helpers/tcrSpellClassUuids';
 import {
   collectModuleSpellListPageUuids,
@@ -1530,6 +1534,18 @@ export async function finalizeSpellSelection(actor) {
       return false;
     }
 
+    const sourceClassIdentifier = resolveSpellSourceClassIdentifier({
+      isLevelUp: get(isLevelUp),
+      levelUpClassObject: get(levelUpClassObject),
+      characterClass: get(characterClass)
+    });
+    const sourceClassProgression = (() => {
+      const levelUpClass = get(levelUpClassObject);
+      const charClass = get(characterClass);
+      const classDoc = (get(isLevelUp) && levelUpClass) ? levelUpClass : charClass;
+      return classDoc?.system?.spellcasting?.progression || null;
+    })();
+
     // Convert selected spells to items that can be added to the character
     const spellItems = Array.from(spells.values()).map(({ itemData }) => {
       const spellObject = typeof itemData.toObject === 'function'
@@ -1555,6 +1571,18 @@ export async function finalizeSpellSelection(actor) {
           if (cleanedEffect?.origin) delete cleanedEffect.origin;
           return cleanedEffect;
         });
+      }
+
+      // Tag spells with the class that granted them so multiclass prep/slots work.
+      if (sourceClassIdentifier) {
+        spellObject.system = spellObject.system || {};
+        spellObject.system.sourceClass = sourceClassIdentifier;
+
+        const spellLevel = Number(spellObject.system.level || 0);
+        if (sourceClassProgression === 'pact' && spellLevel > 0) {
+          spellObject.system.preparation = spellObject.system.preparation || {};
+          spellObject.system.preparation.mode = 'pact';
+        }
       }
 
       return spellObject;
@@ -1593,24 +1621,31 @@ export async function finalizeSpellSelection(actor) {
     } catch {}
 
     for (const spellItem of spellItems) {
-      // Normalize lookup against different item shapes
+      // Normalize lookup against different item shapes.
+      // Same spell name with a different sourceClass is allowed for multiclass.
+      const incomingSource = String(spellItem?.system?.sourceClass || '').toLowerCase();
       let existingSpell = null;
       try {
+        const matchesDuplicate = (i) => {
+          if (!i || i.type !== 'spell' || i.name !== spellItem.name) return false;
+          const existingSource = String(i.system?.sourceClass || '').toLowerCase();
+          return existingSource === incomingSource;
+        };
         if (actorItems && typeof actorItems.find === 'function') {
-          existingSpell = actorItems.find(i => i.name === spellItem.name && i.type === "spell");
+          existingSpell = actorItems.find(matchesDuplicate);
         } else if (Array.isArray(actorItems)) {
-          existingSpell = actorItems.find(i => i.name === spellItem.name && i.type === "spell");
+          existingSpell = actorItems.find(matchesDuplicate);
         }
       } catch (e) {
         window.GAS.log.w('[SPELLS] Error while searching actor items for duplicates:', e);
       }
 
       if (existingSpell) {
-        window.GAS.log.d('[SPELLS][finalize] Found existing spell on actor, skipping:', spellItem.name);
+        window.GAS.log.d('[SPELLS][finalize] Found existing spell on actor for same sourceClass, skipping:', spellItem.name, incomingSource || '(none)');
         continue;
       }
 
-      window.GAS.log.d('[SPELLS][finalize] New spell, will create:', spellItem.name);
+      window.GAS.log.d('[SPELLS][finalize] New spell, will create:', spellItem.name, 'sourceClass:', incomingSource || '(none)');
       itemsToCreate.push(spellItem);
     }
 

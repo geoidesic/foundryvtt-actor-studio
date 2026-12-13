@@ -9,7 +9,11 @@
     initializeSpellSelection, loadAvailableSpells, addSpell, removeSpell,
     spellLimits, currentSpellCounts
   } from '~/src/stores/spellSelection';
-  import { determineSpellListClass } from '~/src/helpers/LevelUpStateMachine';
+  import {
+    determineSpellListClass,
+    resolveSpellListClassForSelection,
+    resolveSpellSourceClassIdentifier
+  } from '~/src/helpers/LevelUpStateMachine';
   import SpellCounterGrid from '~/src/components/atoms/dnd5e/SpellCounterGrid.svelte';
   import SelectedSpellsPanel from '~/src/components/molecules/dnd5e/Spells/SelectedSpellsPanel.svelte';
   import AvailableSpellsPanel from '~/src/components/molecules/dnd5e/Spells/AvailableSpellsPanel.svelte';
@@ -28,9 +32,9 @@
   $: isDisabled = $readOnlyTabs.includes('spells');
   $: actorObject = $actor.toObject();
 
-  // Get character class name for spell filtering and limits
-  // CRITICAL: During level-up, first check if the character has subclass spellcasting (e.g., Eldritch Knight)
-  // Only use levelUpClassObject if it actually grants spellcasting
+  // Get character class name for spell filtering and limits.
+  // During level-up/multiclass, prefer the class being leveled when it grants
+  // spellcasting; only fall back to actor-derived lists for subclass casters (EK/AT).
   $: characterClassName = (() => {
     const resolveCustomSpellListIdsFromClassStore = () => {
       try {
@@ -48,21 +52,15 @@
       }
     };
 
-    if ($isLevelUp && $actor) {
-      // First, try to determine spell list from subclass/features
-      const spellListFromActor = determineSpellListClass($actor);
-      if (spellListFromActor && (typeof spellListFromActor === 'string' || Array.isArray(spellListFromActor))) {
-        window.GAS?.log?.d?.('[SPELLS] Using spell list from subclass/features:', spellListFromActor);
-        return spellListFromActor;
-      }
-      
-      // If levelUpClassObject has spellcasting, use it
-      if ($levelUpClassObject) {
-        const levelUpProgress = $levelUpClassObject.system?.spellcasting?.progression;
-        if (levelUpProgress && levelUpProgress !== 'none') {
-          window.GAS?.log?.d?.('[SPELLS] Using spell list from levelUpClassObject:', $levelUpClassObject.system?.identifier || $levelUpClassObject.name);
-          return $levelUpClassObject.system?.identifier || $levelUpClassObject.name;
-        }
+    if ($isLevelUp) {
+      const fromLevelUp = resolveSpellListClassForSelection({
+        actor: $actor,
+        isLevelUp: true,
+        levelUpClassObject: $levelUpClassObject
+      });
+      if (fromLevelUp && (typeof fromLevelUp === 'string' || Array.isArray(fromLevelUp))) {
+        window.GAS?.log?.d?.('[SPELLS] Using spell list for level-up selection:', fromLevelUp);
+        return fromLevelUp;
       }
     }
     
@@ -78,6 +76,12 @@
       || $characterClass?.name
       || 'bard';
   })();
+
+  $: sourceClassIdentifier = resolveSpellSourceClassIdentifier({
+    isLevelUp: $isLevelUp,
+    levelUpClassObject: $levelUpClassObject,
+    characterClass: $characterClass
+  });
 
   // Display label for UI headings/notices. Keep this as the class name while
   // internal filtering uses identifiers.
@@ -168,11 +172,22 @@
     return mergedSelections;
   }
   
+  function isSpellKnownForSourceClass(spellName, sourceClass = sourceClassIdentifier) {
+    const name = String(spellName || '');
+    if (!name) return false;
+    const source = String(sourceClass || '').toLowerCase();
+    return (actorSpells || []).some((item) => {
+      if (item?.name !== name) return false;
+      const itemSource = String(item?.system?.sourceClass || '').toLowerCase();
+      // Match same sourceClass. Unscoped existing spells only block when we also
+      // have no source class (single-class / legacy).
+      return itemSource === source;
+    });
+  }
+
   function getAutoSelectedSpells() {
     const spells = $availableSpells || [];
     if (!hasAllSpellsAccess) return [];
-
-    const knownSpellNames = new Set((actorSpells || []).map(item => String(item?.name || '').toLowerCase()));
 
     const rawMatches = ($isLevelUp && oldMaxSpellLevel > 0)
       ? spells.filter(spell => {
@@ -188,8 +203,7 @@
     for (const spell of rawMatches) {
       const key = getSpellSelectionKey(spell);
       if (!key) continue;
-      const nameLower = String(spell?.name || '').toLowerCase();
-      if (knownSpellNames.has(nameLower)) continue;
+      if (isSpellKnownForSourceClass(spell?.name)) continue;
       if (!uniqueByKey.has(key)) {
         uniqueByKey.set(key, spell);
       }
@@ -502,7 +516,9 @@
       );
     
     const alreadySelected = selectedSpellsList.map(item => item.id).includes(spell._id);
-    const alreadyKnown = actorSpells.map(item => item.name).includes(spell.name);
+    // Source-class aware: multiclass characters may learn the same spell name
+    // under a different casting class (different attack/DC / prep list).
+    const alreadyKnown = isSpellKnownForSourceClass(spell.name);
 
     // NOTE: class availability is already resolved by `loadAvailableSpells()` and
     // embedded in the `availableSpells` store. The UI should not re-run class
