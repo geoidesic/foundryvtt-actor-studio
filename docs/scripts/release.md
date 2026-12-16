@@ -165,12 +165,15 @@ Suffix releases and drafts do not modify `package.json` or `module.json` version
 
 ## Generated release notes
 
-The script builds release notes by summarizing commit messages since the previous tag.
+The script builds release notes by summarizing commits since the previous tag, grouped by GitHub issue (same approach as mnr-fe):
 
 - it filters out routine release commit messages and manifest/version-only commits
-- it attempts to generate a summary with a local LLM: Ollama first, then Unsloth Studio if available
+- commits that reference `#N` (or `/issues/N`) are grouped under a single `### #N - <title>` heading
+- multiple commits for the same issue are squashed into one short bullet summary; the issue number is not repeated in bullets
+- commits with no issue go under `### Other changes`
+- it attempts to generate each group summary with a local LLM: Ollama first, then Unsloth Studio if available
 - Unsloth uses `UNSLOTH_STUDIO_URL` (default `http://127.0.0.1:8888`) and `UNSLOTH_API_KEY` or a remembered local Unsloth API key
-- if neither local LLM is available or both fail, it falls back to a plain bullet list of commit messages
+- if neither local LLM is available or both fail, it falls back to commit-derived bullets (still grouped by issue, with `#` only on the heading)
 
 ## Requirements and validations
 

@@ -295,8 +295,38 @@ const incrementVersion = (version, type, isPreRelease = false, isFinalize = fals
 
 
 
-const RELEASE_NOTES_SUMMARY_PROMPT = (commitMessages) =>
-    `Summarize the following commit messages in a concise paragraph or (if more relevant) in a list of bullet points. Use definitive, factual statements based solely on the content of the messages, avoiding speculative language such as "likely due to," "possibly," or "might have." Write in a professional tone suitable for release notes:\n\n${commitMessages.join('\n')}`;
+const isIgnoredReleaseCommit = (subject) =>
+    !subject ||
+    /^(Release|chore: build and bump version)/i.test(subject) ||
+    /^\d+\.\d+\.\d+ manifest$/i.test(subject) ||
+    /^v\d+\.\d+\.\d+/i.test(subject) ||
+    /^chore:\s*bump\b/i.test(subject);
+
+const formatCommitDetailsForPrompt = (commits) =>
+    commits.map((commit) => {
+        const body = String(commit.body || '')
+            .replace(/^Co-authored-by:.*$/gim, '')
+            .replace(/https?:\/\/\S+/g, '')
+            .trim();
+        return `- ${commit.subject}${body ? `\n  ${body}` : ''}`;
+    }).join('\n');
+
+/**
+ * Grouped release-note summarization (same approach as mnr-fe scripts/release.js):
+ * - one heading per issue with a single #N
+ * - bullets summarize outcomes without repeating issue numbers
+ * - unlinked commits go under "Other changes"
+ */
+const RELEASE_NOTES_GROUP_PROMPT = (commits, context) => [
+    'Write end-user release notes in clear, concise English.',
+    'Summarize the actual user-visible outcomes in the commits below; do not repeat or list commit messages.',
+    'Use no more than 5 short bullet points. Combine related commits into a single outcome instead of listing commits separately.',
+    'Do not include a heading, issue number, author, file path, test detail, commit hash, or speculative language.',
+    'Only state concrete changes explicitly supported by the commit messages and bodies. Do not invent behavior.',
+    `Issue grouping context (title is not evidence): ${context}`,
+    'Commits:',
+    formatCommitDetailsForPrompt(commits),
+].join('\n\n');
 
 const getUnslothBaseUrl = () =>
     (process.env.UNSLOTH_STUDIO_URL || 'http://127.0.0.1:8888').replace(/\/$/, '');
@@ -368,44 +398,57 @@ const resolveUnslothApiKey = () => {
     return null;
 };
 
-// Function to call Ollama for summarization
-const callOllama = async (commitMessages) => {
+const parseLlmBulletLines = (text) => {
+    const bullets = String(text || '')
+        .split('\n')
+        .map((line) => line.trim()
+            .replace(/^[-*]\s+/, '')
+            .replace(/^\d+[.)]\s+/, '')
+            .replace(/^#{1,6}\s*/, '')
+            .trim())
+        .filter(Boolean)
+        .filter((line) => !/^(release notes|summary|changes since|other changes)\b/i.test(line))
+        // Issue numbers belong on the section heading only — never repeat in bullets.
+        .map((line) => line.replace(/#\d{2,7}\b/g, '').replace(/\s{2,}/g, ' ').trim())
+        .filter(Boolean)
+        .map((line) => `- ${line}`);
+    return bullets.length ? Array.from(new Set(bullets)).slice(0, 5) : null;
+};
+
+// Function to call Ollama for a grouped summarization
+const callOllama = async (commits, context) => {
     try {
-        if (!commitMessages || commitMessages.length === 0) {
-            throw new Error('No commit messages to summarize.');
-        }
-        const prompt = RELEASE_NOTES_SUMMARY_PROMPT(commitMessages);
+        if (!commits?.length) throw new Error('No commits to summarize.');
+        const prompt = RELEASE_NOTES_GROUP_PROMPT(commits, context);
 
         const payload = {
             model: 'qwen2.5:7b',
-            prompt: prompt,
-            max_tokens: 150,
-            temperature: 0.7,
-            stream: false
+            prompt,
+            temperature: 0.2,
+            stream: false,
+            options: { num_predict: 350, temperature: 0.2 },
         };
 
         const response = await fetch('http://127.0.0.1:11434/api/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.timeout(60000),
         });
 
         if (!response.ok) throw new Error(`Ollama error: ${response.status} - ${await response.text()}`);
         const data = await response.json();
-        return data.response.trim();
+        return parseLlmBulletLines(data.response);
     } catch (error) {
         console.error('Error calling Ollama:', error.message);
         return null;
     }
 };
 
-// Function to call Unsloth Studio (OpenAI-compatible) for summarization
-const callUnsloth = async (commitMessages) => {
+// Function to call Unsloth Studio (OpenAI-compatible) for a grouped summarization
+const callUnsloth = async (commits, context) => {
     try {
-        if (!commitMessages || commitMessages.length === 0) {
-            throw new Error('No commit messages to summarize.');
-        }
+        if (!commits?.length) throw new Error('No commits to summarize.');
 
         const apiKey = resolveUnslothApiKey();
         if (!apiKey) {
@@ -433,107 +476,240 @@ const callUnsloth = async (commitMessages) => {
             throw new Error('Unsloth Studio has no loaded model available for chat completions.');
         }
 
-        const prompt = RELEASE_NOTES_SUMMARY_PROMPT(commitMessages);
+        const prompt = RELEASE_NOTES_GROUP_PROMPT(commits, context);
         const response = await fetch(`${base}/v1/chat/completions`, {
             method: 'POST',
             headers,
             body: JSON.stringify({
                 model,
-                temperature: 0.7,
-                max_tokens: 150,
+                temperature: 0.2,
+                max_tokens: 350,
                 messages: [{ role: 'user', content: prompt }],
             }),
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.timeout(60000),
         });
 
         if (!response.ok) throw new Error(`Unsloth error: ${response.status} - ${await response.text()}`);
         const data = await response.json();
         const content = data?.choices?.[0]?.message?.content;
-        return typeof content === 'string' ? content.trim() : null;
+        return parseLlmBulletLines(content);
     } catch (error) {
         console.error('Error calling Unsloth:', error.message);
         return null;
     }
 };
 
-// Prefer Ollama, then Unsloth; use whichever returns a summary
-const summarizeCommitsWithLocalLlm = async (commitMessages) => {
-    const ollamaRunning = await checkOllamaStatus();
-    if (ollamaRunning) {
-        const summary = await callOllama(commitMessages);
-        if (summary) return { summary, provider: 'Ollama' };
-        console.log('Ollama did not return a valid summary.');
-    } else {
-        console.warn('Ollama server is not running or unreachable.');
+let ollamaAvailability = null;
+let unslothAvailability = null;
+
+const ensureOllamaAvailability = async () => {
+    if (ollamaAvailability === null) {
+        ollamaAvailability = await checkOllamaStatus();
+        if (!ollamaAvailability) {
+            console.warn('Ollama server is not running or unreachable.');
+        }
+    }
+    return ollamaAvailability;
+};
+
+const ensureUnslothAvailability = async () => {
+    if (unslothAvailability === null) {
+        unslothAvailability = await checkUnslothStatus();
+        if (!unslothAvailability) {
+            console.warn('Unsloth Studio is not running or unreachable.');
+        }
+    }
+    return unslothAvailability;
+};
+
+// Prefer Ollama, then Unsloth, for one issue/other group
+const summarizeGroupWithLocalLlm = async (commits, context) => {
+    if (await ensureOllamaAvailability()) {
+        const bullets = await callOllama(commits, context);
+        if (bullets?.length) return { bullets, provider: 'Ollama' };
+        console.log(`Ollama did not return a valid summary for ${context}.`);
     }
 
-    const unslothRunning = await checkUnslothStatus();
-    if (unslothRunning) {
-        const summary = await callUnsloth(commitMessages);
-        if (summary) return { summary, provider: 'Unsloth' };
-        console.log('Unsloth did not return a valid summary.');
-    } else {
-        console.warn('Unsloth Studio is not running or unreachable.');
+    if (await ensureUnslothAvailability()) {
+        const bullets = await callUnsloth(commits, context);
+        if (bullets?.length) return { bullets, provider: 'Unsloth' };
+        console.log(`Unsloth did not return a valid summary for ${context}.`);
     }
 
     return null;
 };
 
-// Function to generate release notes with local LLM and fallback
-const generateReleaseNotesWithFallback = async (previousTag) => {
-    let commitMessages = [];
-    try {
-        // Fetch commits since the previous tag
-        let range = previousTag ? `${previousTag}..HEAD^` : ''; // Use HEAD^ to exclude the release commit
-        let gitLogCommand = range
-            ? `git log ${range} --pretty=format:"%s"`
-            : `git log --pretty=format:"%s" -n 50`;
-        let logOutput = execSync(gitLogCommand).toString().trim();
-        commitMessages = logOutput
-            ? logOutput.split('\n').filter(msg =>
-                msg &&
-                !msg.match(/^(Release|chore: build and bump version)/) &&
-                !msg.match(/^\d+\.\d+\.\d+ manifest$/) &&
-                !msg.match(/^v\d+\.\d+\.\d+$/)
-            )
-            : [];
+const getCommitsSincePreviousTag = (previousTag) => {
+    // HEAD^ excludes an in-progress release commit when present; fall back to HEAD.
+    const ranges = previousTag
+        ? [`${previousTag}..HEAD^`, `${previousTag}..HEAD`]
+        : [null];
+    const fmt = '%H%x1f%s%x1f%b%x1e';
 
-        // If no commits found in the range, fall back to the last 10 commits
-        if (commitMessages.length === 0 && !range) {
-            console.log('No commits found in range, falling back to last 10 commits.');
-            gitLogCommand = `git log --pretty=format:"%s" -n 10`;
-            logOutput = execSync(gitLogCommand).toString().trim();
-            commitMessages = logOutput
-                ? logOutput.split('\n').filter(msg =>
-                    msg &&
-                    !msg.match(/^(Release|chore: build and bump version)/) &&
-                    !msg.match(/^\d+\.\d+\.\d+ manifest$/) &&
-                    !msg.match(/^v\d+\.\d+\.\d+$/)
-                )
-                : [];
+    for (const range of ranges) {
+        try {
+            const gitLogCommand = range
+                ? `git log ${range} --pretty=format:${JSON.stringify(fmt)}`
+                : `git log --pretty=format:${JSON.stringify(fmt)} -n 50`;
+            const logOutput = execSync(gitLogCommand).toString().trim();
+            if (!logOutput) continue;
+
+            const commits = logOutput.split('\x1e').map((block) => {
+                const [sha, subject, ...bodyParts] = block.split('\x1f');
+                if (!sha || !subject) return null;
+                return {
+                    sha: sha.trim(),
+                    subject: subject.trim(),
+                    body: bodyParts.join('\x1f').trim(),
+                };
+            }).filter(Boolean).filter((commit) => !isIgnoredReleaseCommit(commit.subject));
+
+            if (commits.length) return commits;
+        } catch (error) {
+            // HEAD^ can fail when HEAD has no parent in shallow edge cases — try next range.
+            if (range?.includes('HEAD^')) continue;
+            throw error;
         }
-
-        console.log('Commits to summarize:', commitMessages);
-
-        if (commitMessages.length === 0) {
-            console.log('No new commits found to summarize.');
-            return generateReleaseNotes(commitMessages, previousTag);
-        }
-
-        const aiResult = await summarizeCommitsWithLocalLlm(commitMessages);
-        if (aiResult?.summary) {
-            console.log(`Release notes successfully generated using ${aiResult.provider}.`);
-            return `## Release Notes\n\n${aiResult.summary}`;
-        }
-    } catch (error) {
-        console.error('Error generating release notes with local LLM:', error);
     }
 
-    console.log('Falling back to generating release notes from commit messages.');
-    return generateReleaseNotes(commitMessages, previousTag);
+    return [];
 };
 
-// Function to generate fallback release notes
+const getIssueReferences = (commit) => Array.from(new Set(
+    (`${commit.subject}\n${commit.body || ''}`
+        .match(/#(\d{2,7})|\/issues\/(\d{2,7})/g) || [])
+        .map((reference) => reference.match(/\d+/)[0])
+));
+
+const stripIssueRefsFromSubject = (subject) =>
+    String(subject || '')
+        .replace(/https?:\/\/github\.com\/[^\s]+\/issues\/\d+/gi, '')
+        .replace(/#\d{2,7}\b/g, '')
+        .replace(/^(feat|feature|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, '')
+        .replace(/^[\s:–—-]+/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+const shortIssueTitle = (title) => {
+    const words = String(title || '').replace(/[.!?:]+$/g, '').split(/\s+/).filter(Boolean);
+    return words.length > 10 ? `${words.slice(0, 10).join(' ')}…` : words.join(' ');
+};
+
+const issueTitleCache = new Map();
+
+const getIssueTitle = (issue, commits) => {
+    if (!issueTitleCache.has(issue)) {
+        let title = '';
+        try {
+            title = execSync(
+                `gh issue view ${JSON.stringify(issue)} --repo ${GH_REPO} --json title --jq .title`,
+                { encoding: 'utf8' }
+            ).trim();
+        } catch {
+            // Offline / missing issue — fall back to commit subject.
+        }
+        issueTitleCache.set(issue, title);
+    }
+
+    const title = issueTitleCache.get(issue);
+    if (title) return shortIssueTitle(title.replace(/\s+/g, ' ').trim());
+
+    const fallback = commits
+        .map((commit) => stripIssueRefsFromSubject(commit.subject))
+        .find(Boolean);
+    return shortIssueTitle(fallback || 'Related improvements');
+};
+
+/** Deterministic fallback when no local LLM is available. */
+const summarizeGroupFromCommits = (commits) => {
+    const summaries = commits
+        .map((commit) => stripIssueRefsFromSubject(commit.subject))
+        .filter(Boolean);
+    return Array.from(new Set(summaries)).slice(0, 5).map((summary) => `- ${summary}`);
+};
+
+const groupCommitsByIssue = (commits) => {
+    const issueGroups = new Map();
+    const unlinkedCommits = [];
+
+    for (const commit of commits) {
+        const issues = getIssueReferences(commit);
+        if (!issues.length) {
+            unlinkedCommits.push(commit);
+            continue;
+        }
+        for (const issue of issues) {
+            if (!issueGroups.has(issue)) issueGroups.set(issue, []);
+            issueGroups.get(issue).push(commit);
+        }
+    }
+
+    return { issueGroups, unlinkedCommits };
+};
+
+const summarizeGroupedCommits = async (commits, previousTag) => {
+    const { issueGroups, unlinkedCommits } = groupCommitsByIssue(commits);
+    const notes = ['## Release Notes'];
+    if (previousTag) notes.push(`\nChanges since ${previousTag}.`);
+
+    let usedProvider = null;
+
+    for (const [issue, commitsForIssue] of [...issueGroups.entries()].sort(
+        ([left], [right]) => Number(left) - Number(right)
+    )) {
+        const title = getIssueTitle(issue, commitsForIssue);
+        const context = `GitHub issue #${issue}: ${title}`;
+        console.log(`Summarizing ${commitsForIssue.length} commit(s) for #${issue}…`);
+        const aiResult = await summarizeGroupWithLocalLlm(commitsForIssue, context);
+        const bullets = aiResult?.bullets || summarizeGroupFromCommits(commitsForIssue);
+        if (aiResult?.provider) usedProvider = aiResult.provider;
+        notes.push(`\n### #${issue} - ${title}\n`);
+        notes.push(...bullets);
+    }
+
+    if (unlinkedCommits.length) {
+        console.log(`Summarizing ${unlinkedCommits.length} unlinked commit(s)…`);
+        const aiResult = await summarizeGroupWithLocalLlm(unlinkedCommits, 'Unlinked changes');
+        const bullets = aiResult?.bullets || summarizeGroupFromCommits(unlinkedCommits);
+        if (aiResult?.provider) usedProvider = aiResult.provider;
+        notes.push('\n### Other changes\n');
+        notes.push(...bullets);
+    }
+
+    return {
+        notes: notes.filter(Boolean).join('\n').trim(),
+        provider: usedProvider,
+    };
+};
+
+// Function to generate release notes with local LLM and fallback
+const generateReleaseNotesWithFallback = async (previousTag) => {
+    let commits = [];
+    try {
+        commits = getCommitsSincePreviousTag(previousTag);
+        console.log('Commits to summarize:', commits.map((commit) => commit.subject));
+
+        if (commits.length === 0) {
+            console.log('No new commits found to summarize.');
+            return generateReleaseNotes([], previousTag);
+        }
+
+        const { notes, provider } = await summarizeGroupedCommits(commits, previousTag);
+        if (provider) {
+            console.log(`Release notes successfully generated using ${provider} (grouped by issue).`);
+        } else {
+            console.log('Release notes generated from commit messages (grouped by issue; no local LLM).');
+        }
+        return notes;
+    } catch (error) {
+        console.error('Error generating grouped release notes:', error);
+    }
+
+    console.log('Falling back to flat commit-message release notes.');
+    return generateReleaseNotes(commits.map((commit) => commit.subject), previousTag);
+};
+
+// Function to generate fallback release notes (flat list; used only if grouping fails)
 const generateReleaseNotes = (commitMessages, previousTag) => {
     // If there are no commits to list, prefer to point users at the pre-release notes
     // when the previous tag is a pre-release (e.g. -beta.n). This avoids saying
