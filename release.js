@@ -319,10 +319,11 @@ const formatCommitDetailsForPrompt = (commits) =>
  */
 const RELEASE_NOTES_GROUP_PROMPT = (commits, context) => [
     'Write end-user release notes in clear, concise English.',
-    'Summarize the actual user-visible outcomes in the commits below; do not repeat or list commit messages.',
+    'Summarize the actual outcomes in the commits below; do not repeat or list commit messages verbatim.',
     'Use no more than 5 short bullet points. Combine related commits into a single outcome instead of listing commits separately.',
     'Do not include a heading, issue number, author, file path, test detail, commit hash, or speculative language.',
-    'Only state concrete changes explicitly supported by the commit messages and bodies. Do not invent behavior.',
+    'Stay close to what the commits say. Do not invent product benefits (for example "smoother deployment" or "improved user experience") unless the commits state that effect.',
+    'Only state concrete changes explicitly supported by the commit messages and bodies.',
     `Issue grouping context (title is not evidence): ${context}`,
     'Commits:',
     formatCommitDetailsForPrompt(commits),
@@ -581,14 +582,20 @@ const getIssueReferences = (commit) => Array.from(new Set(
         .map((reference) => reference.match(/\d+/)[0])
 ));
 
-const stripIssueRefsFromSubject = (subject) =>
-    String(subject || '')
+const stripIssueRefsFromSubject = (subject) => {
+    const cleaned = String(subject || '')
         .replace(/https?:\/\/github\.com\/[^\s]+\/issues\/\d+/gi, '')
         .replace(/#\d{2,7}\b/g, '')
-        .replace(/^(feat|feature|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, '')
+        .replace(/^(feat|feature|fix|perf|docs|chore|refactor|ci|build|test)(\([^)]*\))?:\s*/i, '')
         .replace(/^[\s:–—-]+/, '')
         .replace(/\s+/g, ' ')
         .trim();
+    if (!cleaned) return '';
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+};
+
+const isToolingOnlyCommit = (subject) =>
+    /^(CI|chore|docs|build|test)(\([^)]*\))?:/i.test(String(subject || ''));
 
 const shortIssueTitle = (title) => {
     const words = String(title || '').replace(/[.!?:]+$/g, '').split(/\s+/).filter(Boolean);
@@ -668,11 +675,24 @@ const summarizeGroupedCommits = async (commits, previousTag) => {
     }
 
     if (unlinkedCommits.length) {
-        console.log(`Summarizing ${unlinkedCommits.length} unlinked commit(s)…`);
-        const aiResult = await summarizeGroupWithLocalLlm(unlinkedCommits, 'Unlinked changes');
-        const bullets = aiResult?.bullets || summarizeGroupFromCommits(unlinkedCommits);
-        if (aiResult?.provider) usedProvider = aiResult.provider;
-        notes.push('\n### Other changes\n');
+        const toolingOnly = unlinkedCommits.every((commit) => isToolingOnlyCommit(commit.subject));
+        // Skip the empty-feeling "Other changes" heading when there are no issue sections.
+        const useOtherHeading = issueGroups.size > 0;
+        let bullets;
+
+        if (toolingOnly) {
+            // CI/chore/docs: keep faithful commit wording — LLMs tend to invent fluff here.
+            console.log(`Using commit-derived summary for ${unlinkedCommits.length} tooling commit(s)…`);
+            bullets = summarizeGroupFromCommits(unlinkedCommits);
+        } else {
+            console.log(`Summarizing ${unlinkedCommits.length} unlinked commit(s)…`);
+            const aiResult = await summarizeGroupWithLocalLlm(unlinkedCommits, 'Unlinked changes');
+            bullets = aiResult?.bullets || summarizeGroupFromCommits(unlinkedCommits);
+            if (aiResult?.provider) usedProvider = aiResult.provider;
+        }
+
+        if (useOtherHeading) notes.push('\n### Other changes\n');
+        else notes.push('');
         notes.push(...bullets);
     }
 
