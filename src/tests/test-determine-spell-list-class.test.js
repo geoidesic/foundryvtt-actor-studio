@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { determineSpellListClass, parseSpellcastingFromDescription } from '~/src/helpers/LevelUpStateMachine';
+import {
+  determineSpellListClass,
+  parseSpellcastingFromDescription,
+  resolveSpellListClassForSelection,
+  resolveSpellSourceClassIdentifier
+} from '~/src/helpers/LevelUpStateMachine';
 
 describe('determineSpellListClass', () => {
   beforeEach(() => {
@@ -261,5 +266,136 @@ describe('parseSpellcastingFromDescription', () => {
 
     const result = parseSpellcastingFromDescription(mockItem);
     expect(result).toBe('Wizard');
+  });
+});
+
+describe('resolveSpellListClassForSelection (multiclass)', () => {
+  beforeEach(() => {
+    global.window = {
+      GAS: {
+        log: {
+          d: vi.fn(),
+          w: vi.fn(),
+          e: vi.fn()
+        }
+      }
+    };
+    global.foundry = {
+      utils: {
+        fromUuidSync: vi.fn().mockReturnValue(null)
+      }
+    };
+  });
+
+  it('prefers the level-up class over existing actor spellcasting (warlock -> cleric)', () => {
+    const warlockActor = {
+      name: 'Warlock Multiclass',
+      getFlag: vi.fn().mockReturnValue(null),
+      items: [
+        {
+          type: 'subclass',
+          name: 'The Fiend',
+          system: {
+            identifier: 'the-fiend',
+            spellcasting: { ability: 'cha' },
+            description: { value: 'You learn spells from the warlock spell list.' }
+          }
+        }
+      ],
+      system: {
+        classes: {
+          warlock: { system: { subclass: 'thefiend' } }
+        }
+      }
+    };
+
+    const clericClass = {
+      name: 'Cleric',
+      system: {
+        identifier: 'cleric',
+        spellcasting: { progression: 'full', ability: 'wis' }
+      }
+    };
+
+    // Actor alone would resolve to Warlock
+    expect(determineSpellListClass(warlockActor)).toBe('Warlock');
+
+    const result = resolveSpellListClassForSelection({
+      actor: warlockActor,
+      isLevelUp: true,
+      levelUpClassObject: clericClass
+    });
+
+    expect(result).toBe('cleric');
+  });
+
+  it('falls back to subclass spell list when leveling a non-caster (fighter EK)', () => {
+    const fighterActor = {
+      name: 'EK Fighter',
+      getFlag: vi.fn().mockReturnValue(null),
+      items: [
+        {
+          type: 'subclass',
+          name: 'Eldritch Knight',
+          system: {
+            identifier: 'eldritch-knight',
+            description: { value: 'You learn spells from the Wizard spell list.' }
+          }
+        }
+      ],
+      system: { classes: { fighter: { system: { subclass: 'eldritchknight' } } } }
+    };
+
+    const fighterClass = {
+      name: 'Fighter',
+      system: {
+        identifier: 'fighter',
+        spellcasting: { progression: 'none' }
+      }
+    };
+
+    const result = resolveSpellListClassForSelection({
+      actor: fighterActor,
+      isLevelUp: true,
+      levelUpClassObject: fighterClass
+    });
+
+    expect(result).toBe('Wizard');
+  });
+
+  it('uses the leveled spellcasting class when continuing an existing caster', () => {
+    const result = resolveSpellListClassForSelection({
+      actor: {
+        name: 'Wizard',
+        getFlag: vi.fn().mockReturnValue(null),
+        items: [],
+        system: { classes: { wizard: { system: { subclass: null } } } }
+      },
+      isLevelUp: true,
+      levelUpClassObject: {
+        name: 'Wizard',
+        system: { identifier: 'wizard', spellcasting: { progression: 'full' } }
+      }
+    });
+
+    expect(result).toBe('wizard');
+  });
+});
+
+describe('resolveSpellSourceClassIdentifier', () => {
+  it('returns the level-up class identifier during level-up', () => {
+    expect(resolveSpellSourceClassIdentifier({
+      isLevelUp: true,
+      levelUpClassObject: { system: { identifier: 'Cleric' } },
+      characterClass: { system: { identifier: 'warlock' } }
+    })).toBe('cleric');
+  });
+
+  it('falls back to character class during creation', () => {
+    expect(resolveSpellSourceClassIdentifier({
+      isLevelUp: false,
+      levelUpClassObject: null,
+      characterClass: { system: { identifier: 'Warlock' } }
+    })).toBe('warlock');
   });
 });

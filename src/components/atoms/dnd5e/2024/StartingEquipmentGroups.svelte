@@ -1,6 +1,6 @@
 <script>
   import { localize as t } from "~/src/helpers/Utility";
-  import { getEquipmentIcon, getEquipmentItemClasses, getOptionClasses, handleSelection, isOptionDisabled, isGroupFromSource, isGroupEditable, matchingGroupsForSource } from "~/src/stores/equipmentSelections";
+  import { getEquipmentIcon, getEquipmentItemClasses, getOptionClasses, handleSelection, isFixedEquipmentEntry, isOptionDisabled, isGroupFromSource, isGroupEditable, matchingGroupsForSource } from "~/src/stores/equipmentSelections";
   import IconButton from "~/src/components/atoms/button/IconButton.svelte";
 
   export let equipmentBySource;
@@ -87,7 +87,7 @@ div
                         +each("group.items[0].children as item")
                           .equipment-item.option(
                             class="{getEquipmentItemClasses(group, item, disabled)}"
-                            on:click!="{item.type !== 'linked' ? handleSelection(disabled, group.id, item) : null}"
+                            on:click!="{!isFixedEquipmentEntry(item) ? handleSelection(disabled, group.id, item) : null}"
                           )
                             .flexrow.justify-flexrow-vertical.no-wrap
                               .flex0.relative.icon
@@ -98,7 +98,7 @@ div
                           +each("group.items as item")
                             .equipment-item.option(
                               class="{getEquipmentItemClasses(group, item, disabled)}"
-                              on:click!="{item.type !== 'linked' ? handleSelection(disabled, group.id, item) : null}"
+                              on:click!="{!isFixedEquipmentEntry(item) ? handleSelection(disabled, group.id, item) : null}"
                             )
                               .flexrow.justify-flexrow-vertical.no-wrap
                                 .flex0.relative.icon

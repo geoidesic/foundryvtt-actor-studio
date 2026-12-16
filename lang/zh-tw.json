@@ -27,6 +27,9 @@
     "Disabled": "已停用",
     "AbilityScores": "屬性值",
     "Advancements": "特性",
+    "AdvancementTab": {
+      "SpellChoiceDelegatedNotice": "此特性的法術選擇請至「法術」分頁進行。"
+    },
     "Level": "等級",
     "LevelUp": {
       "Button": "升級",

@@ -1,5 +1,9 @@
 import { MODULE_ID } from '~/src/helpers/constants';
 import { safeGetSetting } from '~/src/helpers/Utility';
+import {
+  hasUnresolvedSpellAbilitySelect,
+  shouldDelegateSpellItemChoice
+} from '~/src/helpers/advancementSpellDelegation';
 
 /**
  * Selectors that indicate the player must make (or review) a choice on an
@@ -406,8 +410,15 @@ const getFlowItemChoiceCounts = (flow) => {
 /**
  * ItemChoice is complete when Chosen current >= max (max 0 counts as complete).
  * Supports dnd5e 3.3.1 (data-current/data-max + Set selected) and 6.0.x (flow.counts).
+ *
+ * When enableSpellSelection is on, spell ItemChoices are delegated to the Spells tab
+ * (#306): spell picks do not block Next; unresolved ability selects still do.
  */
 export function isItemChoiceSelectionComplete($dialog, flow = null) {
+  if (shouldDelegateSpellItemChoice(flow)) {
+    return !hasUnresolvedSpellAbilitySelect($dialog);
+  }
+
   const counts = getFlowItemChoiceCounts(flow);
   if (counts) {
     return counts.current >= counts.max;
@@ -627,6 +638,7 @@ export function advancementMandatorySelectionsComplete($dialog, context = {}) {
   }
 
   if (advancementType === 'ItemChoice' || getItemChoiceForm($dialog)) {
+    // Spell picks with enableSpellSelection: complete unless ability is unresolved.
     return isItemChoiceSelectionComplete($dialog, flow);
   }
 
@@ -683,9 +695,16 @@ export function advancementStepRequiresPlayerChoice($dialog, context = {}) {
   }
 
   const advancementType = context.advancementType || getFormAdvancementType($dialog);
+  const flow = context.flow ?? null;
 
   if (advancementType && NEVER_CHOICE_TYPES.has(advancementType)) {
     return false;
+  }
+
+  // Spell ItemChoice with enableSpellSelection: Spells tab owns picks (#306).
+  // Ability select (if present and empty) still requires a player choice.
+  if (shouldDelegateSpellItemChoice(flow)) {
+    return hasUnresolvedSpellAbilitySelect($dialog);
   }
 
   if (advancementType && ALWAYS_CHOICE_TYPES.has(advancementType)) {

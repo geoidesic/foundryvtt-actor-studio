@@ -320,6 +320,62 @@ function determineSpellListClass(actor) {
 }
 
 /**
+ * Resolve which spell list class to use for spell selection.
+ * During level-up into a spellcasting class, prefer that class over existing
+ * actor spellcasting classes (critical for multiclass). Fall back to
+ * subclass-derived lists (e.g. Eldritch Knight) when the leveled class itself
+ * has no spellcasting progression.
+ *
+ * @param {object} options
+ * @param {Actor|null} options.actor
+ * @param {boolean} options.isLevelUp
+ * @param {Item|object|null} options.levelUpClassObject - Class being leveled / multiclassed into
+ * @returns {string|string[]|null}
+ */
+function resolveSpellListClassForSelection({ actor = null, isLevelUp = false, levelUpClassObject = null } = {}) {
+  if (isLevelUp && levelUpClassObject) {
+    const progression = levelUpClassObject.system?.spellcasting?.progression;
+    if (progression && progression !== 'none') {
+      const fromLevelUp = levelUpClassObject.system?.identifier || levelUpClassObject.name || null;
+      window.GAS.log.d('[LEVELUP] resolveSpellListClassForSelection: using level-up class', fromLevelUp);
+      return fromLevelUp;
+    }
+  }
+
+  const fromActor = determineSpellListClass(actor);
+  if (fromActor) {
+    window.GAS.log.d('[LEVELUP] resolveSpellListClassForSelection: using actor-derived class', fromActor);
+    return fromActor;
+  }
+
+  return null;
+}
+
+/**
+ * Resolve the dnd5e `system.sourceClass` identifier for spells being added.
+ * Prefer the class currently being leveled (or multiclassed into).
+ *
+ * @param {object} options
+ * @param {boolean} options.isLevelUp
+ * @param {Item|object|null} options.levelUpClassObject
+ * @param {Item|object|null} options.characterClass
+ * @returns {string|null}
+ */
+function resolveSpellSourceClassIdentifier({
+  isLevelUp = false,
+  levelUpClassObject = null,
+  characterClass = null
+} = {}) {
+  const fromLevelUp = levelUpClassObject?.system?.identifier || levelUpClassObject?.identifier || null;
+  if (isLevelUp && fromLevelUp) return String(fromLevelUp).toLowerCase();
+
+  const fromCharacterClass = characterClass?.system?.identifier || characterClass?.identifier || null;
+  if (fromCharacterClass) return String(fromCharacterClass).toLowerCase();
+
+  return null;
+}
+
+/**
  * Parses spellcasting feature description to determine spell list class
  * @param {Item} item - The subclass item to analyze
  * @returns {string|null} - The spell list class, or null if not found
@@ -835,8 +891,12 @@ export function createLevelUpStateMachine() {
               window.GAS.log.d('[LEVELUP] Initializing spell selection for actor:', actor.name);
               initializeSpellSelection(actor);
               
-              // Determine the correct spell list for this character
-              const spellListClass = determineSpellListClass(actor);
+              // Prefer the class being leveled (multiclass-safe); fall back to actor/subclass lists
+              const spellListClass = resolveSpellListClassForSelection({
+                actor,
+                isLevelUp: true,
+                levelUpClassObject: get(levelUpClassObject)
+              });
               if (spellListClass) {
                 loadAvailableSpells(spellListClass);
                 window.GAS.log.d('[LEVELUP] Loading spells for spell list class:', spellListClass);
@@ -1068,4 +1128,9 @@ export default {
 };
 
 // Export the helper functions for use in other components
-export { determineSpellListClass, parseSpellcastingFromDescription };
+export {
+  determineSpellListClass,
+  parseSpellcastingFromDescription,
+  resolveSpellListClassForSelection,
+  resolveSpellSourceClassIdentifier
+};

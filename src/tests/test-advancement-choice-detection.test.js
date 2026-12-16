@@ -181,6 +181,85 @@ describe('advancementChoiceDetection', () => {
       expect(advancementMandatorySelectionsComplete(complete)).toBe(true);
     });
 
+    it('treats spell ItemChoice as complete when enableSpellSelection is on (#306)', () => {
+      safeGetSetting.mockImplementation((module, key, defaultValue) => {
+        if (key === 'enableSpellSelection') return true;
+        return defaultValue;
+      });
+
+      const dialog = createDialog({
+        type: 'ItemChoice',
+        formAttrs: { 'data-type': 'ItemChoice', 'data-current': '0', 'data-max': '2' }
+      });
+      const spellFlow = {
+        counts: { current: 0, max: 2, full: false },
+        advancement: { type: 'ItemChoice', configuration: { type: 'spell' } }
+      };
+
+      expect(isItemChoiceSelectionComplete(dialog, spellFlow)).toBe(true);
+      expect(advancementMandatorySelectionsComplete(dialog, {
+        advancementType: 'ItemChoice',
+        flow: spellFlow
+      })).toBe(true);
+      expect(advancementStepRequiresPlayerChoice(dialog, {
+        advancementType: 'ItemChoice',
+        flow: spellFlow
+      })).toBe(false);
+    });
+
+    it('still requires ability on delegated spell ItemChoice when unset (#306)', () => {
+      safeGetSetting.mockImplementation((module, key, defaultValue) => {
+        if (key === 'enableSpellSelection') return true;
+        return defaultValue;
+      });
+
+      const dialog = createDialog({
+        type: 'ItemChoice',
+        finds: {
+          'select[name="ability"]': {
+            length: 1,
+            nodes: [{ value: '', disabled: false, hasAttribute: () => false }]
+          }
+        }
+      });
+      const spellFlow = {
+        counts: { current: 0, max: 2, full: false },
+        advancement: { type: 'ItemChoice', configuration: { type: 'spell' } }
+      };
+
+      expect(isItemChoiceSelectionComplete(dialog, spellFlow)).toBe(false);
+      expect(advancementMandatorySelectionsComplete(dialog, {
+        advancementType: 'ItemChoice',
+        flow: spellFlow
+      })).toBe(false);
+      expect(advancementStepRequiresPlayerChoice(dialog, {
+        advancementType: 'ItemChoice',
+        flow: spellFlow
+      })).toBe(true);
+    });
+
+    it('does not delegate non-spell ItemChoice when enableSpellSelection is on', () => {
+      safeGetSetting.mockImplementation((module, key, defaultValue) => {
+        if (key === 'enableSpellSelection') return true;
+        return defaultValue;
+      });
+
+      const dialog = createDialog({
+        type: 'ItemChoice',
+        formAttrs: { 'data-type': 'ItemChoice', 'data-current': '0', 'data-max': '1' }
+      });
+      const featFlow = {
+        counts: { current: 0, max: 1, full: false },
+        advancement: { type: 'ItemChoice', configuration: { type: 'feat' } }
+      };
+
+      expect(isItemChoiceSelectionComplete(dialog, featFlow)).toBe(false);
+      expect(advancementStepRequiresPlayerChoice(dialog, {
+        advancementType: 'ItemChoice',
+        flow: featFlow
+      })).toBe(true);
+    });
+
     it('uses flow.selected for ItemChoice when available', () => {
       const dialog = createDialog({ type: 'ItemChoice' });
       const incompleteFlow = {

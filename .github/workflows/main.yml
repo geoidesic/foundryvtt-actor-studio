@@ -234,15 +234,23 @@ jobs:
           import urllib.error
           import urllib.request
 
+          # Cloudflare on discord.com blocks GitHub Actions UA (error 1010).
+          # discordapp.com + an explicit UA avoids that.
+          webhook = os.environ["DISCORD_WEBHOOK_URL"].replace(
+              "://discord.com/", "://discordapp.com/"
+          )
           payload = {
               "username": "Actor Studio Releases",
               "content": os.environ["RELEASE_URL"],
           }
 
           req = urllib.request.Request(
-              os.environ["DISCORD_WEBHOOK_URL"],
+              webhook,
               data=json.dumps(payload).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "foundryvtt-actor-studio-release-bot",
+              },
               method="POST",
           )
           try:

@@ -2,7 +2,11 @@ import { writable, derived, get } from 'svelte/store';
 import { MODULE_ID } from '~/src/helpers/constants';
 import { getPacksFromSettings, extractItemsFromPacksAsync, advancementEntriesToArray } from '~/src/helpers/Utility';
 import { readOnlyTabs, characterClass, characterSubClass, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, classUuidForLevelUp } from '~/src/stores/index';
-import { determineSpellListClass, parseSpellcastingFromDescription } from '~/src/helpers/LevelUpStateMachine';
+import {
+  determineSpellListClass,
+  parseSpellcastingFromDescription,
+  resolveSpellSourceClassIdentifier
+} from '~/src/helpers/LevelUpStateMachine';
 import { collectTcrSpellClassUuids } from '~/src/helpers/tcrSpellClassUuids';
 import {
   collectModuleSpellListPageUuids,
@@ -11,6 +15,11 @@ import {
   resolveSpellListMembership,
   spellHasClassAssignment as spellHasClassAssignmentFromLists
 } from '~/src/helpers/spellListJournalFilter';
+import {
+  fetchClassSpellsViaCompendiumBrowser,
+  mapSpellDocToAvailableSpell,
+  warnAboutMissingSpellSources
+} from '~/src/helpers/spellLoading';
 import DTPlugin from '~/src/plugins/donation-tracker';
 import { getSpellLimitsForClassLevel, getSpellDeltaForClassLevel } from '~/src/helpers/spellProgression';
 
@@ -1083,13 +1092,67 @@ export async function loadAvailableSpells(characterClassName = null) {
       }
     }
 
+    // dnd5e v4+: prefer CompendiumBrowser + SpellList identifiers (cross-SRD safe),
+    // then post-filter to GAS sources. Fall back to pack iteration on failure.
+    let usedCompendiumBrowser = false;
+    if (characterClassName && window.GAS?.dnd5eVersion >= 4) {
+      const cbResult = await fetchClassSpellsViaCompendiumBrowser({
+        classIdentifiers: characterClassName,
+        packs,
+        registry: globalThis.dnd5e?.registry?.spellLists
+      });
+
+      window.GAS.log.d('[SPELLS DEBUG] CompendiumBrowser spell load:', {
+        ok: cbResult.ok,
+        reason: cbResult.reason,
+        spellCount: cbResult.spells?.length || 0,
+        missingCount: cbResult.missing?.missingCount || 0
+      });
+
+      if (cbResult.ok) {
+        usedCompendiumBrowser = true;
+        allSpells.push(...cbResult.spells);
+        warnAboutMissingSpellSources(cbResult.missing, characterClassName);
+
+        // Keep homebrew / unassigned spells available when that setting is enabled.
+        if (isCustomSpellListFilteringEnabled() && spellListMembership?.hasLists) {
+          const seenUuids = new Set(allSpells.map((spell) => spell.uuid).filter(Boolean));
+          for (const pack of packs) {
+            try {
+              const index = await pack.getIndex({
+                fields: ['system.level', 'system.school', 'system.identifier']
+              });
+              for (const entry of index.values()) {
+                if (entry.type !== 'spell' || seenUuids.has(entry.uuid)) continue;
+                const allowedLoose = isSpellAllowedByListMembership(entry, spellListMembership, true);
+                const allowedStrict = isSpellAllowedByListMembership(entry, spellListMembership, false);
+                if (allowedLoose && !allowedStrict) {
+                  allSpells.push(mapSpellDocToAvailableSpell(entry));
+                  seenUuids.add(entry.uuid);
+                }
+              }
+            } catch (error) {
+              window.GAS.log.w('[SPELLS] Failed to supplement unassigned spells from', pack.collection, error);
+            }
+          }
+        }
+      } else if (cbResult.reason && cbResult.reason !== 'unavailable') {
+        window.GAS.log.d('[SPELLS] CompendiumBrowser path unavailable, falling back to pack iteration:', cbResult.reason, cbResult.error);
+      }
+    }
+
     for (const pack of packs) {
       // window.GAS.log.d('[SPELLS DEBUG] Processing pack:', pack.collection);
 
       if (characterClassName) {
         // VERSION-BASED APPROACH: D&D 5e v4+ has class data, v3.x does not
         if (window.GAS?.dnd5eVersion >= 4) {
-          // D&D 5e v4+ - USE CLASS FILTERING (class data exists on spells)
+          if (usedCompendiumBrowser) {
+            // Class spells already loaded via CompendiumBrowser + GAS source filter.
+            continue;
+          }
+
+          // D&D 5e v4+ fallback - USE CLASS FILTERING (class data exists on spells)
           
           // Support for multiple spell lists (custom classes with array of spell lists)
           const classNamesToCheck = Array.isArray(characterClassName) ? characterClassName : [characterClassName];
@@ -1114,63 +1177,8 @@ export async function loadAvailableSpells(characterClassName = null) {
               });
 
               if (availableToClass) {
-                // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] Spell is available to class: ${characterClassName}`);
-                // Create spell object with enhanced data
-                // Avoid accessing the deprecated SpellData#preparation getter. Prefer new
-                // fields `method` and `prepared` when present, otherwise fall back to
-                // raw source (`_source`) if available, or a safe default.
-                const sys = doc.system || {};
-                const prepObj = (() => {
-                  // New API: method + prepared
-                  if (sys.method !== undefined || sys.prepared !== undefined) {
-                    return { mode: sys.method ?? 'prepared', prepared: sys.prepared ?? false };
-                  }
-                  // Avoid doc.system.preparation getter; inspect raw packed source if present
-                  const rawPrep = doc._source?.system?.preparation;
-                  if (rawPrep) {
-                    return { mode: rawPrep.mode ?? 'prepared', prepared: rawPrep.prepared ?? false };
-                  }
-                  // Fallback default
-                  return { mode: 'prepared', prepared: false };
-                })();
-
-                const spellObj = {
-                  _id: doc.id,
-                  name: doc.name,
-                  img: doc.img,
-                  type: doc.type,
-                  uuid: doc.uuid,
-                  system: {
-                    level: sys.level,
-                    school: sys.school,
-                    preparation: prepObj,
-                    components: sys.components,
-                    description: sys.description,
-                    activation: sys.activation
-                  },
-                  labels: doc.labels
-                };
-                filteredSpells.push(spellObj);
-              } else {
-                // window.GAS.log.d(`[SPELLS DEBUG] [${doc.name}] Spell is NOT available to class: ${characterClassName}`);
-                // Detailed diagnostic for why this spell was filtered out
-                try {
-                  // window.GAS.log.p(`[SPELLS DEBUG] [FILTERED] ${doc.name}`, {
-                  //   pack: pack.collection,
-                  //   uuid: doc.uuid,
-                  //   name: doc.name,
-                  //   level: doc.system?.level,
-                  //   itemClasses: doc.labels.classes,
-                  //   available: availableToClass,
-                  //   characterClassName: characterClassName, 
-                  // });
-                } catch (e) {
-                  // Fallback to simple log if structured logging fails
-                  // window.GAS.log.p(`[SPELLS DEBUG] [FILTERED] ${doc.name} pack=${pack.collection} uuid=${doc.uuid} level=${doc.system?.level} labels=${String(doc.labels?.classes)} system=${String(doc.system?.classes)} available=${availableToClass}`);
-                }
+                filteredSpells.push(mapSpellDocToAvailableSpell(doc));
               }
-            } else {
-              // window.GAS.log.p(`[SPELLS DEBUG] filtered out ${doc.name} because doc type is not spell: ${doc.type}`)
             }
           }
 
@@ -1530,6 +1538,18 @@ export async function finalizeSpellSelection(actor) {
       return false;
     }
 
+    const sourceClassIdentifier = resolveSpellSourceClassIdentifier({
+      isLevelUp: get(isLevelUp),
+      levelUpClassObject: get(levelUpClassObject),
+      characterClass: get(characterClass)
+    });
+    const sourceClassProgression = (() => {
+      const levelUpClass = get(levelUpClassObject);
+      const charClass = get(characterClass);
+      const classDoc = (get(isLevelUp) && levelUpClass) ? levelUpClass : charClass;
+      return classDoc?.system?.spellcasting?.progression || null;
+    })();
+
     // Convert selected spells to items that can be added to the character
     const spellItems = Array.from(spells.values()).map(({ itemData }) => {
       const spellObject = typeof itemData.toObject === 'function'
@@ -1555,6 +1575,18 @@ export async function finalizeSpellSelection(actor) {
           if (cleanedEffect?.origin) delete cleanedEffect.origin;
           return cleanedEffect;
         });
+      }
+
+      // Tag spells with the class that granted them so multiclass prep/slots work.
+      if (sourceClassIdentifier) {
+        spellObject.system = spellObject.system || {};
+        spellObject.system.sourceClass = sourceClassIdentifier;
+
+        const spellLevel = Number(spellObject.system.level || 0);
+        if (sourceClassProgression === 'pact' && spellLevel > 0) {
+          spellObject.system.preparation = spellObject.system.preparation || {};
+          spellObject.system.preparation.mode = 'pact';
+        }
       }
 
       return spellObject;
@@ -1593,24 +1625,31 @@ export async function finalizeSpellSelection(actor) {
     } catch {}
 
     for (const spellItem of spellItems) {
-      // Normalize lookup against different item shapes
+      // Normalize lookup against different item shapes.
+      // Same spell name with a different sourceClass is allowed for multiclass.
+      const incomingSource = String(spellItem?.system?.sourceClass || '').toLowerCase();
       let existingSpell = null;
       try {
+        const matchesDuplicate = (i) => {
+          if (!i || i.type !== 'spell' || i.name !== spellItem.name) return false;
+          const existingSource = String(i.system?.sourceClass || '').toLowerCase();
+          return existingSource === incomingSource;
+        };
         if (actorItems && typeof actorItems.find === 'function') {
-          existingSpell = actorItems.find(i => i.name === spellItem.name && i.type === "spell");
+          existingSpell = actorItems.find(matchesDuplicate);
         } else if (Array.isArray(actorItems)) {
-          existingSpell = actorItems.find(i => i.name === spellItem.name && i.type === "spell");
+          existingSpell = actorItems.find(matchesDuplicate);
         }
       } catch (e) {
         window.GAS.log.w('[SPELLS] Error while searching actor items for duplicates:', e);
       }
 
       if (existingSpell) {
-        window.GAS.log.d('[SPELLS][finalize] Found existing spell on actor, skipping:', spellItem.name);
+        window.GAS.log.d('[SPELLS][finalize] Found existing spell on actor for same sourceClass, skipping:', spellItem.name, incomingSource || '(none)');
         continue;
       }
 
-      window.GAS.log.d('[SPELLS][finalize] New spell, will create:', spellItem.name);
+      window.GAS.log.d('[SPELLS][finalize] New spell, will create:', spellItem.name, 'sourceClass:', incomingSource || '(none)');
       itemsToCreate.push(spellItem);
     }
 

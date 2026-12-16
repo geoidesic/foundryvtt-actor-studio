@@ -27,6 +27,9 @@
     "Disabled": "Deaktiviert",
     "AbilityScores": "Attributswerte",
     "Advancements": "Weiterentwicklungen",
+    "AdvancementTab": {
+      "SpellChoiceDelegatedNotice": "Zauberauswahl für dieses Feature erfolgt im Tab Zauber."
+    },
     "Level": "Stufe",
     "LevelUp": {
       "Button": "Stufenaufstieg",

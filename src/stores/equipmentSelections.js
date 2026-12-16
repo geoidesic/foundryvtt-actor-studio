@@ -26,6 +26,27 @@ export const equipmentSelections = writable({});
 
 const GRANULAR_TYPES = ['tool', 'weapon', 'armor', 'focus'];
 const SUBGROUP_TYPES = ['AND', 'OR'];
+// Fixed entries need no user pick (linked gear, and currency already counted via gold choice)
+const FIXED_ENTRY_TYPES = ['linked', 'currency'];
+
+export function isFixedEquipmentEntry(item) {
+  return FIXED_ENTRY_TYPES.includes(item?.type);
+}
+
+/** True when a standalone group's items need no user picks (linked gear and/or currency). */
+export function canAutoCompleteStandaloneItems(items = []) {
+  return items.reduce((canAutoComplete, item) => {
+    if (!canAutoComplete) return false;
+    if (isFixedEquipmentEntry(item)) return true;
+    if (item.type === 'AND' || item.type === 'OR') {
+      return (item.children || []).reduce((childCanAutoComplete, child) => {
+        if (!childCanAutoComplete) return false;
+        return isFixedEquipmentEntry(child);
+      }, true);
+    }
+    return false;
+  }, true);
+}
 
 export function getRequiredSelectionsCount(item) {
   return item.count || 1;
@@ -38,10 +59,10 @@ export function getEquipmentItemClasses(group, item, disabled) {
   const needsGranular = GRANULAR_TYPES.includes(item.type);
   
   // Add 'selected' class for:
-  // - linked items (always selected)
+  // - linked/currency items (always selected; currency is credited by the gold choice)
   // - completed group items that don't need granular selection
   // - granular items that have been configured (have granular selections)
-  if (item.type === 'linked' || 
+  if (isFixedEquipmentEntry(item) || 
       (group.completed && !needsGranular) ||
       (needsGranular && group.granularSelections?.children?.[item._id]?.selections?.length > 0)) {
     classes.push('selected');
@@ -982,24 +1003,9 @@ export function initializeGroup(groupId, groupData) {
         group.type === 'choice' && (!group.completed || group.inProgress)
       );
 
-      // For standalone groups, check if all items are fixed (type 'linked')
-      // If so, the group can be auto-completed without user input
+      // Currency is already credited by the Equipment+GP gold choice and needs no click
       const isAutoComplete = flattenedGroupData.type === 'standalone' &&
-        flattenedGroupData.items.reduce((canAutoComplete, item) => {
-          if (!canAutoComplete) return false; // Short circuit if already false
-          
-          if (item.type === 'linked') return true;
-          
-          if (item.type === 'AND' || item.type === 'OR') {
-            // For AND/OR groups, all children must also be 'linked' to auto-complete
-            return item.children.reduce((childCanAutoComplete, child) => {
-              if (!childCanAutoComplete) return false;
-              return child.type === 'linked';
-            }, true);
-          }
-          
-          return false;
-        }, true);
+        canAutoCompleteStandaloneItems(flattenedGroupData.items);
 
       // If this group auto-completes, find the next incomplete group (by sort order)
       const nextGroup = isAutoComplete ?
@@ -1170,14 +1176,14 @@ export function isGroupFromSource(group, sourceEquipment) {
 }
 
 export function isGroupNonEditable(group) {
-  // Check if it's a standalone group and all items are linked type
+  // Standalone groups whose entries are all fixed (linked gear / currency) aren't editable
   window.GAS.log.d('isGroupNonEditable', group);
   return (
     group.type === "standalone" &&
     group.items.every((item) => {
-      if (item.type === "linked") return true;
+      if (isFixedEquipmentEntry(item)) return true;
       if (item.type === "AND" || item.type === "OR") {
-        return item.children.every((child) => child.type === "linked");
+        return item.children.every((child) => isFixedEquipmentEntry(child));
       }
       return false;
     })
