@@ -27,6 +27,9 @@
     "Disabled": "無効",
     "AbilityScores": "能力値",
     "Advancements": "進展",
+    "AdvancementTab": {
+      "SpellChoiceDelegatedNotice": "この特徴の呪文選択は「呪文」タブで行います。"
+    },
     "Level": "レベル",
     "LevelUp": {
       "Button": "レベルアップ",

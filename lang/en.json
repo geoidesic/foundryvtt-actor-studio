@@ -27,6 +27,9 @@
     "Disabled": "Disabled",
     "AbilityScores": "Ability Scores",
     "Advancements": "Advancements",
+    "AdvancementTab": {
+      "SpellChoiceDelegatedNotice": "Spell selections for this feature are made on the Spells tab."
+    },
     "Level": "Level",
     "LevelUp": {
       "Button": "Level Up",
@@ -546,7 +549,7 @@
       "NamePlaceholder": "Enter list name",
       "Type": "Type",
       "TypeClass": "Class",
-      "TypeSubclass": "Subclass", 
+      "TypeSubclass": "Subclass",
       "TypeRace": "Race",
       "TypeRace2024": "Species",
       "TypeBackground": "Background",

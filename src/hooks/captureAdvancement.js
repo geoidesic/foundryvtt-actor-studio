@@ -7,6 +7,7 @@ import {
   isPlayerAdvancementSelectionGuardrailsEnabled,
   markAdvancementChoiceControlsSeen
 } from '~/src/helpers/advancementChoiceDetection';
+import { shouldDelegateSpellItemChoice } from '~/src/helpers/advancementSpellDelegation';
 import {  dropItemRegistry, preAdvancementSelections, race, background, characterClass, characterSubClass, newLevelValueForExistingClass } from '~/src/stores/index.js';
 import FeatSelector from '~/src/components/molecules/dnd5e/Feats/FeatSelector.svelte';
 
@@ -728,6 +729,60 @@ const clearPlayerAdvancementGuardrails = (element) => {
   }
 };
 
+/**
+ * When enableSpellSelection is on, hide spell ItemChoice pick UI on Advancements
+ * (picks happen on the Spells tab). Keep ability / replacement controls visible (#306).
+ */
+const syncDelegatedSpellItemChoiceUi = (element, currentProcess) => {
+  if (!element?.length) return;
+
+  const flow = getAdvancementFlowFromProcess(currentProcess);
+  const forms = element.find('form[data-type="ItemChoice"]');
+
+  forms.each((_, formEl) => {
+    const $form = $(formEl);
+    const formFlow = findAdvancementFlow(currentProcess, formEl.dataset?.id || $form.attr?.('data-id'))
+      || flow;
+
+    if (!shouldDelegateSpellItemChoice(formFlow)) {
+      $form.removeClass('gas-spell-choice-delegated');
+      $form.find('.gas-spell-choice-delegated-notice').remove();
+      return;
+    }
+
+    $form.addClass('gas-spell-choice-delegated');
+
+    if (!$form.find('.gas-spell-choice-delegated-notice').length) {
+      const notice = document.createElement('p');
+      notice.className = 'gas-spell-choice-delegated-notice hint';
+      notice.textContent = localize('AdvancementTab.SpellChoiceDelegatedNotice');
+      const options = formEl.querySelector('.options, fieldset.options, .form-group');
+      if (options?.parentNode) {
+        options.parentNode.insertBefore(notice, options.nextSibling);
+      } else {
+        formEl.prepend(notice);
+      }
+    }
+  });
+};
+
+const applyDelegatedSpellItemChoiceUi = (element, currentProcess) => {
+  if (!element?.length || !element[0]) return;
+
+  syncDelegatedSpellItemChoiceUi(element, currentProcess);
+
+  const root = element[0];
+  if (root.gasSpellDelegationObserver) {
+    root.gasSpellDelegationObserver.disconnect();
+    root.gasSpellDelegationObserver = null;
+  }
+
+  root.gasSpellDelegationObserver = new MutationObserver(() => {
+    syncDelegatedSpellItemChoiceUi(element, currentProcess);
+  });
+  root.gasSpellDelegationObserver.observe(root, { childList: true, subtree: true });
+};
+
 const applyPlayerAdvancementSelectionGuardrails = (element, currentProcess) => {
   if (!isPlayerAdvancementSelectionGuardrailsEnabled() || isAdvancementAutomationEnabled()) {
     clearPlayerAdvancementGuardrails(element);
@@ -1238,6 +1293,7 @@ export const captureAdvancement = (initial = false) => {
         interceptForcedAverageClicks(element);
 
         forceTakeAverageHitPoints(element, currentProcess);
+        applyDelegatedSpellItemChoiceUi(element, currentProcess);
         markAdvancementChoiceControlsSeen(element, {
           advancementType: getAdvancementTypeFromElement(element),
           flow: getAdvancementFlowFromProcess(currentProcess)
@@ -1253,6 +1309,7 @@ export const captureAdvancement = (initial = false) => {
       watchAdvancementSubtitleLevel(existingElement, currentProcess);
       interceptForcedAverageClicks(existingElement);
       forceTakeAverageHitPoints(existingElement, currentProcess);
+      applyDelegatedSpellItemChoiceUi(existingElement, currentProcess);
       markAdvancementChoiceControlsSeen(existingElement, {
         advancementType: getAdvancementTypeFromElement(existingElement),
         flow: getAdvancementFlowFromProcess(currentProcess)

@@ -359,6 +359,20 @@
   text-align: right
   margin-right: 0.5rem
 
+// #306: spell ItemChoice picks move to Spells tab when enableSpellSelection is on.
+// Keep Options fieldset (ability / no-replacement); hide chosen list + browse pill.
+:global(.gas-advancements form.gas-spell-choice-delegated .items-section),
+:global(.gas-advancements form.gas-spell-choice-delegated .pill-lg[data-action="browse"]),
+:global(.gas-advancements form.gas-spell-choice-delegated [data-action="browse"]),
+:global(.gas-advancements form.gas-spell-choice-delegated .drop-target),
+:global(.gas-advancements form.gas-spell-choice-delegated ul.icon-list)
+  display: none !important
+
+:global(.gas-advancements form.gas-spell-choice-delegated .gas-spell-choice-delegated-notice)
+  margin: 0.75rem 0
+  opacity: 0.9
+  font-style: italic
+
 :global(.gas-advancements form[data-type="AbilityScoreImprovement"] .ability-scores li)
   display: grid
   grid-template: "label label label" "minus value plus" "minus delta plus"
