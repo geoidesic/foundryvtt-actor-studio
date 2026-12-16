@@ -62,10 +62,33 @@ Normal `main` releases (`patch` / `minor` / `major`) stay on `main` and use TJS 
 
 ## Day-to-day workflow
 
-1. **Feature/fix on `main`** when it applies to both lines.
-2. **Merge `main` → `aura`** for shared code; resolve conflicts in source, not in `package.json` / `bun.lock` (protected by `.gitattributes`).
-3. **Verify on Foundry v12 + dnd5e 3.3.x** on `aura` before a suffix release.
-4. **Aura-only fixes** can commit directly on `aura` and optionally cherry-pick to `main` if still relevant.
+**One-way integration:** shared work → `main` → (release) → `aura`. Do not develop shared features against `aura`.
+
+1. **Feature/fix on `main`** whenever the change applies to both lines (or only to current Foundry).
+2. **Aura release merges `main` → `aura`** (`bun run release:aura` / `:force`). Resolve conflicts in source, not in `package.json` / `bun.lock` (protected by `.gitattributes`).
+3. **Verify on Foundry v12 + dnd5e 3.3.x** on `aura` before shipping the suffix tag.
+4. **Aura-only fixes** (v11–v12 / dnd5e 3.x / TJS 0.2.x specific, must not ship on `main`) may commit directly on `aura` and **stay there** — do not port them to `main`.
+
+### Do not cherry-pick `aura` → `main`
+
+Cherry-picking shared commits from `aura` onto `main` creates **new SHAs with the same patch**. The next `main` → `aura` merge then treats both sides as divergent edits and conflicts (seen when #244/#293 / release tagging fixes were cherry-picked onto `main`).
+
+Agents and humans: **never** “port aura to main” via cherry-pick and leave the originals on `aura`.
+
+### When shared work accidentally (or of necessity) landed on `aura`
+
+**Move the work; do not leave parallel copies.**
+
+1. From `main`, create a branch and apply the aura commits there (`cherry-pick` / `format-patch` is fine **only as a way to land on `main`**).
+2. Merge/land that branch on `main`.
+3. **Rewrite `aura` to drop those commits** (rebase onto the tip before the accidental work, or onto the last clean `main` merge point) so aura no longer carries duplicate patches.
+4. Merge `main` → `aura` (or re-run the aura release). History should apply cleanly because the patches now arrive from `main`’s ancestry.
+
+If rewriting `aura` is not viable (tag already published / others depend on the tip):
+
+1. Merge `main` → `aura` once.
+2. For duplicated hunks, **prefer `main`** (plus any real main-only follow-ups such as later Discord/notify fixes).
+3. Do not cherry-pick the same logical change again.
 
 ## Related documentation
 
