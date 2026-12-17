@@ -28,7 +28,9 @@
     "AbilityScores": "能力値",
     "Advancements": "進展",
     "AdvancementTab": {
-      "SpellChoiceDelegatedNotice": "この特徴の呪文選択は「呪文」タブで行います。"
+      "SpellChoiceDelegatedNotice": "この特徴の呪文選択は「呪文」タブで行います。",
+      "SubclassDelegatedNoticeClass": "サブクラスの選択は「クラス」タブで行います。",
+      "SubclassDelegatedNoticeLevelUp": "サブクラスの選択は「レベルアップ」タブで行います。"
     },
     "Level": "レベル",
     "LevelUp": {

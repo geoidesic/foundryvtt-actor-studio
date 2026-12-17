@@ -9,6 +9,10 @@ import {
 } from '~/src/helpers/advancementChoiceDetection';
 import { shouldDelegateSpellItemChoice } from '~/src/helpers/advancementSpellDelegation';
 import {
+  getSubclassDelegatedNoticeKey,
+  shouldDelegateSubclassAdvancement
+} from '~/src/helpers/advancementSubclassDelegation';
+import {
   getHitPointAdvancementMode,
   HIT_POINT_ADVANCEMENT_MODES,
   isHitPointAdvancementForced
@@ -971,6 +975,78 @@ const applyDelegatedSpellItemChoiceUi = (element, currentProcess) => {
   root.gasSpellDelegationObserver.observe(root, { childList: true, subtree: true });
 };
 
+/**
+ * When Class / Level Up already selected a subclass, hide Subclass browse UI
+ * on Advancements and show a notice (#219).
+ *
+ * Covers dnd5e 5.x ApplicationV1 (`form[data-type=Subclass]`) and 6.x
+ * ApplicationV2 (`form.subclass`). No-op on 3.3.1 (no Subclass advancement).
+ */
+const syncDelegatedSubclassAdvancementUi = (element, currentProcess) => {
+  if (!element?.length) return;
+
+  const flow = getAdvancementFlowFromProcess(currentProcess);
+  const forms = element.find('form[data-type="Subclass"], form.subclass');
+
+  // Captured root may itself be the Subclass form.
+  const rootEl = element[0];
+  const rootIsSubclassForm = rootEl?.matches?.(
+    'form[data-type="Subclass"], form.subclass'
+  );
+  const formElements = [];
+  forms.each((_, formEl) => formElements.push(formEl));
+  if (rootIsSubclassForm && !formElements.includes(rootEl)) {
+    formElements.push(rootEl);
+  }
+
+  formElements.forEach((formEl) => {
+    const $form = $(formEl);
+    const formFlow = findAdvancementFlow(currentProcess, formEl.dataset?.id || $form.attr?.('data-id'))
+      || flow;
+
+    if (!shouldDelegateSubclassAdvancement(formFlow, 'Subclass', $form)) {
+      $form.removeClass('gas-subclass-delegated');
+      $form.find('.gas-subclass-delegated-notice').remove();
+      return;
+    }
+
+    $form.addClass('gas-subclass-delegated');
+
+    // Do not seed flow.subclass / call advancement.apply here: AS embeds the subclass
+    // via dropItemRegistry (creation + Level Up) on 3.3.1 through 6.x. Seeding would
+    // double-embed on 5.x when Next runs ApplicationV1 _updateObject.
+
+    if (!$form.find('.gas-subclass-delegated-notice').length) {
+      const notice = document.createElement('p');
+      notice.className = 'gas-subclass-delegated-notice hint';
+      notice.textContent = localize(getSubclassDelegatedNoticeKey());
+      const pill = formEl.querySelector('.pill-lg, .drop-target, .form-group');
+      if (pill?.parentNode) {
+        pill.parentNode.insertBefore(notice, pill.nextSibling);
+      } else {
+        formEl.prepend(notice);
+      }
+    }
+  });
+};
+
+const applyDelegatedSubclassAdvancementUi = (element, currentProcess) => {
+  if (!element?.length || !element[0]) return;
+
+  syncDelegatedSubclassAdvancementUi(element, currentProcess);
+
+  const root = element[0];
+  if (root.gasSubclassDelegationObserver) {
+    root.gasSubclassDelegationObserver.disconnect();
+    root.gasSubclassDelegationObserver = null;
+  }
+
+  root.gasSubclassDelegationObserver = new MutationObserver(() => {
+    syncDelegatedSubclassAdvancementUi(element, currentProcess);
+  });
+  root.gasSubclassDelegationObserver.observe(root, { childList: true, subtree: true });
+};
+
 const applyPlayerAdvancementSelectionGuardrails = (element, currentProcess) => {
   if (!isPlayerAdvancementSelectionGuardrailsEnabled() || isAdvancementAutomationEnabled()) {
     clearPlayerAdvancementGuardrails(element);
@@ -1482,6 +1558,7 @@ export const captureAdvancement = (initial = false) => {
 
         applyHitPointAdvancementMode(element, currentProcess);
         applyDelegatedSpellItemChoiceUi(element, currentProcess);
+        applyDelegatedSubclassAdvancementUi(element, currentProcess);
         markAdvancementChoiceControlsSeen(element, {
           advancementType: getAdvancementTypeFromElement(element),
           flow: getAdvancementFlowFromProcess(currentProcess)
@@ -1498,6 +1575,7 @@ export const captureAdvancement = (initial = false) => {
       interceptForcedAverageClicks(existingElement);
       applyHitPointAdvancementMode(existingElement, currentProcess);
       applyDelegatedSpellItemChoiceUi(existingElement, currentProcess);
+      applyDelegatedSubclassAdvancementUi(existingElement, currentProcess);
       markAdvancementChoiceControlsSeen(existingElement, {
         advancementType: getAdvancementTypeFromElement(existingElement),
         flow: getAdvancementFlowFromProcess(currentProcess)

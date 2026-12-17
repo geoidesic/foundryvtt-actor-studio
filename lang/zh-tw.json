@@ -28,7 +28,9 @@
     "AbilityScores": "屬性值",
     "Advancements": "特性",
     "AdvancementTab": {
-      "SpellChoiceDelegatedNotice": "此特性的法術選擇請至「法術」分頁進行。"
+      "SpellChoiceDelegatedNotice": "此特性的法術選擇請至「法術」分頁進行。",
+      "SubclassDelegatedNoticeClass": "子職選擇請在「職業」分頁進行。",
+      "SubclassDelegatedNoticeLevelUp": "子職選擇請在「升級」分頁進行。"
     },
     "Level": "等級",
     "LevelUp": {

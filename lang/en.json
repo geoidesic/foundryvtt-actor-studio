@@ -28,7 +28,9 @@
     "AbilityScores": "Ability Scores",
     "Advancements": "Advancements",
     "AdvancementTab": {
-      "SpellChoiceDelegatedNotice": "Spell selections for this feature are made on the Spells tab."
+      "SpellChoiceDelegatedNotice": "Spell selections for this feature are made on the Spells tab.",
+      "SubclassDelegatedNoticeClass": "Subclass selection is made on the Class tab.",
+      "SubclassDelegatedNoticeLevelUp": "Subclass selection is made on the Level Up tab."
     },
     "Level": "Level",
     "LevelUp": {

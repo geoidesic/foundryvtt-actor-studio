@@ -373,6 +373,20 @@
   opacity: 0.9
   font-style: italic
 
+// #219: subclass pick moves to Class / Level Up when already selected there.
+// Hide browse/delete controls for both ApplicationV1 (5.x) and ApplicationV2 (6.x) SubclassFlow.
+:global(.gas-advancements form.gas-subclass-delegated .pill-lg),
+:global(.gas-advancements form.gas-subclass-delegated [data-action="browse"]),
+:global(.gas-advancements form.gas-subclass-delegated [data-action="delete"]),
+:global(.gas-advancements form.gas-subclass-delegated [data-action="deleteItem"]),
+:global(.gas-advancements form.gas-subclass-delegated .drop-target)
+  display: none !important
+
+:global(.gas-advancements form.gas-subclass-delegated .gas-subclass-delegated-notice)
+  margin: 0.75rem 0
+  opacity: 0.9
+  font-style: italic
+
 :global(.gas-advancements form[data-type="AbilityScoreImprovement"] .ability-scores li)
   display: grid
   grid-template: "label label label" "minus value plus" "minus delta plus"

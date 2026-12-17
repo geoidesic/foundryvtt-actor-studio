@@ -14,6 +14,12 @@ vi.mock('~/src/helpers/Utility', () => ({
   safeGetSetting: (...args) => safeGetSetting(...args)
 }));
 
+const shouldDelegateSubclassAdvancementMock = vi.fn(() => false);
+
+vi.mock('~/src/helpers/advancementSubclassDelegation', () => ({
+  shouldDelegateSubclassAdvancement: (...args) => shouldDelegateSubclassAdvancementMock(...args)
+}));
+
 import {
   advancementMandatorySelectionsComplete,
   advancementStepHadPlayerChoice,
@@ -121,6 +127,7 @@ function createDialog({ type = null, finds = {}, formAttrs = {}, rootAttrs = {} 
 describe('advancementChoiceDetection', () => {
   beforeEach(() => {
     safeGetSetting.mockImplementation((module, key, defaultValue) => defaultValue);
+    shouldDelegateSubclassAdvancementMock.mockReturnValue(false);
   });
 
   describe('isAutoSkipNonChoiceAdvancementsEnabled', () => {
@@ -376,6 +383,24 @@ describe('advancementChoiceDetection', () => {
         finds: { '.pill-lg[data-uuid]': 1 }
       });
       expect(advancementMandatorySelectionsComplete(complete)).toBe(true);
+    });
+
+    it('treats Subclass as complete when Class / Level Up already selected (#219)', () => {
+      shouldDelegateSubclassAdvancementMock.mockReturnValue(true);
+      const dialog = createDialog({
+        type: 'Subclass',
+        finds: { '.pill-lg.empty[data-action="browse"]': 1 }
+      });
+      const flow = { advancement: { type: 'Subclass' } };
+
+      expect(advancementMandatorySelectionsComplete(dialog, {
+        advancementType: 'Subclass',
+        flow
+      })).toBe(true);
+      expect(advancementStepRequiresPlayerChoice(dialog, {
+        advancementType: 'Subclass',
+        flow
+      })).toBe(false);
     });
 
     it('allows ScaleValue and HitPoints through', () => {

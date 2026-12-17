@@ -28,7 +28,9 @@
     "AbilityScores": "Attributswerte",
     "Advancements": "Weiterentwicklungen",
     "AdvancementTab": {
-      "SpellChoiceDelegatedNotice": "Zauberauswahl für dieses Feature erfolgt im Tab Zauber."
+      "SpellChoiceDelegatedNotice": "Zauberauswahl für dieses Feature erfolgt im Tab Zauber.",
+      "SubclassDelegatedNoticeClass": "Die Unterklassenauswahl erfolgt im Tab Klasse.",
+      "SubclassDelegatedNoticeLevelUp": "Die Unterklassenauswahl erfolgt im Tab Stufenaufstieg."
     },
     "Level": "Stufe",
     "LevelUp": {

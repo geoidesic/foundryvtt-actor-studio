@@ -4,6 +4,7 @@ import {
   hasUnresolvedSpellAbilitySelect,
   shouldDelegateSpellItemChoice
 } from '~/src/helpers/advancementSpellDelegation';
+import { shouldDelegateSubclassAdvancement } from '~/src/helpers/advancementSubclassDelegation';
 import { isHitPointAdvancementFullyAutomated } from '~/src/helpers/hitPointAdvancementMode';
 
 /**
@@ -586,8 +587,12 @@ export function isAbilityScoreImprovementComplete($dialog, flow = null) {
 
 /**
  * Subclass / Feat browse steps are incomplete while the empty browse pill remains.
+ * When Class / Level Up already selected a subclass, Subclass steps are complete (#219).
+ * Do not pass a hardcoded Subclass type — Feat steps must not inherit that delegation.
  */
 export function isBrowseSelectionComplete($dialog, flow = null) {
+  if (shouldDelegateSubclassAdvancement(flow, null, $dialog)) return true;
+  // ApplicationV1 SubclassFlow caches the pick on flow.subclass; V2 uses advancement.value.
   if (flow?.subclass || flow?.item) return true;
   if (flow?.feat?.item || flow?.feat?.uuid) return true;
 
@@ -652,6 +657,10 @@ export function advancementMandatorySelectionsComplete($dialog, context = {}) {
   }
 
   if (advancementType === 'Subclass' || advancementType === 'Feat') {
+    // Class / Level Up owns subclass when already selected (#219).
+    if (advancementType === 'Subclass' && shouldDelegateSubclassAdvancement(flow, advancementType, $dialog)) {
+      return true;
+    }
     return isBrowseSelectionComplete($dialog, flow);
   }
 
@@ -706,6 +715,12 @@ export function advancementStepRequiresPlayerChoice($dialog, context = {}) {
   // Ability select (if present and empty) still requires a player choice.
   if (shouldDelegateSpellItemChoice(flow)) {
     return hasUnresolvedSpellAbilitySelect($dialog);
+  }
+
+  // Subclass with Class / Level Up selection already made (#219).
+  // dnd5e 3.3.1 has no Subclass advancement; 5.x/6.x SubclassFlow is skipped when AS owns the pick.
+  if (shouldDelegateSubclassAdvancement(flow, advancementType, $dialog)) {
+    return false;
   }
 
   if (advancementType && ALWAYS_CHOICE_TYPES.has(advancementType)) {
