@@ -1,5 +1,5 @@
 ---
-description: aura/main branch relationship and recovery (no cherry-pick aura→main)
+description: aura/main workflow — develop on aura when deps require it; promote shared work to main without parallel SHAs
 globs:
 alwaysApply: true
 ---
@@ -8,25 +8,24 @@ alwaysApply: true
 
 Canonical detail: `docs/architecture/aura_branch.md`.
 
-## Direction of travel
+## Integration vs checkout
 
-- **Default work lands on `main`.** Shared app code, fixes, features, release tooling.
-- **`aura` receives `main` via the release process** (`bun run release:aura` / `release:aura:force`), which merges `main` into `aura` before tagging.
-- Do **not** treat `aura` as a feature branch. Do not open PRs or land shared work directly on `aura` unless the change is **aura-only** (Foundry v11–v12 / dnd5e 3.x / TJS 0.2.x specific and must not ship on `main`).
+- **Integration is one-way:** lasting home for shared commits is `main`; `aura` receives them via release (`main` → `aura`).
+- **`aura` has different deps** (TJS 0.2.x). Running Foundry v11–v12 **requires** that checkout. Developing on `aura` (or a branch off it) for v12 tickets is expected — including shared code that will also ship on `main`.
+- Do not confuse “I had to work on the aura checkout” with “shared commits should live only on `aura` forever.”
 
-## Never cherry-pick `aura` → `main` for shared work
+## Promoting shared work developed on aura
 
-Cherry-picking creates **new SHAs with the same patch**. Release still merges `main` → `aura`, so Git sees two independent edits to the same files and **merge-conflicts every time**. That broke `release:aura` after porting #244/#293/release fixes.
+**Anti-pattern:** cherry-pick (or otherwise copy) onto `main` and **leave the originals on `aura`**. Duplicate SHAs → `main` → `aura` merge conflicts (broke `release:aura` after #244/#293 / release tagging).
 
-## If shared work already landed on `aura`
+**Preferred:**
 
-**Move the work; do not leave parallel copies.**
-
-1. Branch from `main`, apply the aura commits there (`cherry-pick` / `format-patch` onto that branch is fine **as a vehicle onto `main` only**).
-2. Land on `main`.
-3. **Drop those commits from `aura` history** (rebase onto the pre-work tip / previous `main` merge point) so aura no longer carries duplicate patches, **then** merge `main` → `aura` (or re-run the aura release).
-4. If rewriting `aura` is not viable (already tagged/pushed widely): complete **one** `main` → `aura` merge, prefer **`main`** for duplicated hunks (plus any real main-only follow-ups), and never re-cherry-pick the same logical change.
+1. Branch from `aura`; implement/verify on Foundry 12.
+2. Replay onto a branch from `main` (`cherry-pick` / `format-patch` OK as a vehicle onto `main` only).
+3. Land on `main`.
+4. **Drop those commits from `aura` history**, then merge `main` → `aura` (or re-run aura release) so aura gets main’s SHAs.
+5. If rewrite isn’t viable: one careful `main` → `aura` merge, prefer **`main`** for duplicated hunks; never re-promote the same change.
 
 ## Aura-only changes
 
-Commit on `aura` and leave them there. Do not port to `main`.
+Truly v12/TJS-0.2-only and must not ship on `main`: commit on `aura` and leave them there.

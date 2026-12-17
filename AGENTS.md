@@ -6,8 +6,9 @@ For shared harness documentation, see:
 
 ## Project-specific: `main` ↔ `aura`
 
-- Shared work lands on **`main`**. `aura` is updated by the **release process** (`main` → `aura`), not by developing on `aura` and cherry-picking back.
-- Details and recovery when work did land on `aura`: **[Aura branch](./docs/architecture/aura_branch.md)** (also enforced via `.cursor/rules/aura-main-workflow.mdc`).
+- **Integration:** lasting home for shared commits is **`main`**; `aura` gets them via release (`main` → `aura`).
+- **Checkout:** Foundry v11–v12 needs aura’s deps — developing on `aura` for those tickets is expected. Promote shared work to `main`, then drop parallel aura commits (do not leave cherry-picked duplicates).
+- Details: **[Aura branch](./docs/architecture/aura_branch.md)** (also `.cursor/rules/aura-main-workflow.mdc`).
 
 ## Project Setup
 

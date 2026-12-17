@@ -62,33 +62,38 @@ Normal `main` releases (`patch` / `minor` / `major`) stay on `main` and use TJS 
 
 ## Day-to-day workflow
 
-**One-way integration:** shared work → `main` → (release) → `aura`. Do not develop shared features against `aura`.
+**Integration is one-way:** the lasting home for shared commits is `main`; `aura` receives them via release (`main` → `aura`). That is about **git ancestry**, not about which checkout you use to write and test code.
 
-1. **Feature/fix on `main`** whenever the change applies to both lines (or only to current Foundry).
-2. **Aura release merges `main` → `aura`** (`bun run release:aura` / `:force`). Resolve conflicts in source, not in `package.json` / `bun.lock` (protected by `.gitattributes`).
-3. **Verify on Foundry v12 + dnd5e 3.3.x** on `aura` before shipping the suffix tag.
-4. **Aura-only fixes** (v11–v12 / dnd5e 3.x / TJS 0.2.x specific, must not ship on `main`) may commit directly on `aura` and **stay there** — do not port them to `main`.
+`aura` pins older deps (TJS 0.2.x, etc.). **Running Foundry v11–v12 requires that checkout.** So developing *on* `aura` (or a branch off it) is normal and often required for v12 tickets — including shared UX that must also ship on `main`.
 
-### Do not cherry-pick `aura` → `main`
+| Kind of change | Develop / verify | Lasting git home |
+|----------------|------------------|------------------|
+| Current Foundry only, or easy to verify on `main` | `main` | `main` → release → `aura` |
+| Needs Foundry 12 / aura deps (incl. shared code) | `aura` or branch off `aura` | Promote to `main`, then let `aura` take it back via `main` → `aura` |
+| Truly aura-only (must not ship on `main`) | `aura` | Stay on `aura` only |
 
-Cherry-picking shared commits from `aura` onto `main` creates **new SHAs with the same patch**. The next `main` → `aura` merge then treats both sides as divergent edits and conflicts (seen when #244/#293 / release tagging fixes were cherry-picked onto `main`).
+### Promoting shared work that was developed on `aura`
 
-Agents and humans: **never** “port aura to main” via cherry-pick and leave the originals on `aura`.
+Do **not** leave the same patch as independent commits on both branches. That is what breaks the next `main` → `aura` merge (duplicate SHAs; seen with #244/#293 / release tagging).
 
-### When shared work accidentally (or of necessity) landed on `aura`
+**Preferred loop when aura deps are required:**
 
-**Move the work; do not leave parallel copies.**
-
-1. From `main`, create a branch and apply the aura commits there (`cherry-pick` / `format-patch` is fine **only as a way to land on `main`**).
-2. Merge/land that branch on `main`.
-3. **Rewrite `aura` to drop those commits** (rebase onto the tip before the accidental work, or onto the last clean `main` merge point) so aura no longer carries duplicate patches.
-4. Merge `main` → `aura` (or re-run the aura release). History should apply cleanly because the patches now arrive from `main`’s ancestry.
+1. Branch from `aura`, implement and verify on Foundry 12.
+2. Replay those commits onto a branch from `main` (`cherry-pick` / `format-patch` — fine as a **vehicle onto `main`**).
+3. Land on `main` (adjust for TJS 0.3 / v13+ if needed).
+4. **Drop the parallel commits from `aura`** (rebase onto the tip before that work, or onto the last clean `main` merge point). Do **not** also keep the feature merged into `aura` as a second path.
+5. Merge `main` → `aura` (or re-run `bun run release:aura`) so aura gets **main’s** SHAs.
 
 If rewriting `aura` is not viable (tag already published / others depend on the tip):
 
 1. Merge `main` → `aura` once.
-2. For duplicated hunks, **prefer `main`** (plus any real main-only follow-ups such as later Discord/notify fixes).
-3. Do not cherry-pick the same logical change again.
+2. For duplicated hunks, **prefer `main`** (plus any real main-only follow-ups).
+3. Do not re-promote the same logical change again.
+
+### Aura release
+
+1. Aura release merges `main` → `aura` (`bun run release:aura` / `:force`). Resolve conflicts in source, not in `package.json` / `bun.lock` (`.gitattributes` `merge=ours`).
+2. Re-verify on Foundry v12 + dnd5e 3.3.x on `aura` before shipping the suffix tag.
 
 ## Related documentation
 
