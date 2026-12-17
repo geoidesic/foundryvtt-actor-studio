@@ -22,6 +22,7 @@
   export let getEnrichedName = () => Promise.resolve('');
   export let getSchoolName = () => '';
   export let getCastingTimeDisplay = () => '';
+  export let getComponentsDisplay = () => '';
 
   function shouldDisableButton(spell) {
     if (isDisabled) return true;
@@ -85,12 +86,15 @@
                                     +catch("error")
                                       span {spell.name}
                               .spell-meta.mt-xs
-                                +if("getSchoolName(spell, true)")
-                                  .flexrow
-                                    div.label School:
+                                .flexrow
+                                  +if("getSchoolName(spell, true)")
+                                    div.label {t('Spells.School')}:
                                     .badge {getSchoolName(spell, true)}
-                                    div.label Activation:
-                                    .badge {getCastingTimeDisplay(spell)}
+                                  div.label {t('Spells.Activation')}:
+                                  .badge {getCastingTimeDisplay(spell)}
+                                  +if("getComponentsDisplay(spell)")
+                                    div.label {t('Spells.Components')}:
+                                    .badge {getComponentsDisplay(spell)}
 
                             .spell-actions.mx-sm
                               button.add-btn(on:click|preventDefault!="{ () => addToSelection(spell) }" disabled="{shouldDisableButton(spell)}")

@@ -1,5 +1,9 @@
 <script>
   import { localize as t } from "~/src/helpers/Utility";
+  import {
+    getSpellActivationDisplay,
+    getSpellComponentsDisplay
+  } from "~/src/helpers/spellLoading";
 
   export let allAvailableSpells = [];
   export let filteredSpells = [];
@@ -11,7 +15,8 @@
   export let addToSelection = () => {};
   export let getEnrichedName = () => Promise.resolve("");
   export let getSchoolName = () => "";
-  export let getCastingTimeDisplay = () => "";
+  export let getCastingTimeDisplay = getSpellActivationDisplay;
+  export let getComponentsDisplay = getSpellComponentsDisplay;
   export let keywordFilter = "";
 </script>
 
@@ -54,14 +59,18 @@
                                 span {spell.name}
                         .flexrow.smalltext
                           .flex1.left.spell-meta
-                            +if("getSchoolName(spell, true)")
-                              .flexrow.gap-10
+                            .flexrow.gap-10
+                              +if("getSchoolName(spell, true)")
                                 .flex2.flexrow
-                                  div School:
+                                  div {t('Spells.School')}:
                                   .badge {getSchoolName(spell, true)}
-                                .flex2.flexrow 
-                                  div Activation:
-                                  .badge {getCastingTimeDisplay(spell)}
+                              .flex2.flexrow
+                                div {t('Spells.Activation')}:
+                                .badge {getCastingTimeDisplay(spell)}
+                              +if("getComponentsDisplay(spell)")
+                                .flex2.flexrow
+                                  div {t('Spells.Components')}:
+                                  .badge {getComponentsDisplay(spell)}
 
                       .spell-actions.mx-sm
                         +if("isSpellSelected(spell)")

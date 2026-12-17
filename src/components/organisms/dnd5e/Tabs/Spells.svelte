@@ -17,6 +17,10 @@
   import SpellCounterGrid from '~/src/components/atoms/dnd5e/SpellCounterGrid.svelte';
   import SelectedSpellsPanel from '~/src/components/molecules/dnd5e/Spells/SelectedSpellsPanel.svelte';
   import AvailableSpellsPanel from '~/src/components/molecules/dnd5e/Spells/AvailableSpellsPanel.svelte';
+  import {
+    getSpellActivationDisplay,
+    getSpellComponentsDisplay
+  } from '~/src/helpers/spellLoading';
   
   const actor = getContext("#doc");
   
@@ -620,7 +624,7 @@
   // Get spell school display name
   function getSchoolName(spell, forList = false) {
     const school = spell.system?.school;
-    if (!school || school === 'Unknown') {
+    if (!school || String(school).toLowerCase() === 'unknown') {
       return forList ? '' : '—';
     }
     return school;
@@ -632,13 +636,13 @@
     return level === 0 ? t('Spells.Cantrip') : `${t('Spells.Level')} ${level}`;
   }
 
-  // Get casting time display
+  // Activation badge: A/B/R/S/N (dnd5e 3.x cost + 4.x value)
   function getCastingTimeDisplay(spell) {
-    // window.GAS.log.q(spell)
-    return spell.system?.activation?.value && spell.system?.activation?.type 
-      ? `${spell.system.activation.value} ${spell.system.activation.type}`
-        : spell.system?.activation?.type ? spell.system?.activation?.type
-      : 'Unknown';
+    return getSpellActivationDisplay(spell);
+  }
+
+  function getComponentsDisplay(spell) {
+    return getSpellComponentsDisplay(spell);
   }
 
   $: displayedSelectedSpellCount = selectedSpellsList.filter((entry) => (entry?.spell?.system?.level || 0) > 0).length
@@ -731,6 +735,7 @@ spells-tab-container(clas:readonlys="{isDisabled}")
         getEnrichedName="{getEnrichedName}"
         getSchoolName="{getSchoolName}"
         getCastingTimeDisplay="{getCastingTimeDisplay}"
+        getComponentsDisplay="{getComponentsDisplay}"
       )
 </template>
 

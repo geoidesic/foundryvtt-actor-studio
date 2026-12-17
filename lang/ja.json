@@ -642,7 +642,10 @@
       "MaxLvl": "最大呪文Lv",
       "Spells": "呪文",
       "Cantrips": "カントリップ",
-      "Level": "Lv"
+      "Level": "Lv",
+      "School": "学派",
+      "Activation": "発動",
+      "Components": "構成要素"
     },
     "FeatSpells": {
       "Title": "特技呪文選択",

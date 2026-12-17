@@ -6,7 +6,10 @@ import {
   filterDocumentsByGasSources,
   detectMissingSpellListSources,
   mapSpellDocToAvailableSpell,
-  fetchClassSpellsViaCompendiumBrowser
+  fetchClassSpellsViaCompendiumBrowser,
+  getSpellActivationDisplay,
+  getSpellComponentsDisplay,
+  normalizeSpellActivation
 } from '~/src/helpers/spellLoading.js';
 
 describe('spellLoading CompendiumBrowser helpers', () => {
@@ -214,6 +217,69 @@ describe('spellLoading CompendiumBrowser helpers', () => {
           preparation: { mode: 'prepared', prepared: false }
         }
       });
+    });
+
+    it('preserves dnd5e 3.x activation.cost and properties for display', () => {
+      const mapped = mapSpellDocToAvailableSpell({
+        id: 'abc',
+        name: 'Cure Wounds',
+        img: 'icons/cure.svg',
+        type: 'spell',
+        uuid: PHB_CURE,
+        system: {
+          level: 1,
+          school: 'evo',
+          preparation: { mode: 'prepared', prepared: false },
+          properties: new Set(['vocal', 'somatic', 'material']),
+          activation: { type: 'action', cost: 1, condition: '' }
+        },
+        labels: {}
+      });
+
+      expect(mapped.system.activation).toMatchObject({ type: 'action', value: 1, cost: 1 });
+      expect(mapped.system.properties).toEqual(['vocal', 'somatic', 'material']);
+      expect(getSpellActivationDisplay(mapped)).toBe('A');
+      expect(getSpellComponentsDisplay(mapped)).toBe('V, S, M');
+    });
+  });
+
+  describe('spell activation / component display (#243)', () => {
+    it('normalizes cost (v3) and value (v4+)', () => {
+      expect(normalizeSpellActivation({ type: 'bonus', cost: 1 })).toEqual({
+        type: 'bonus',
+        value: 1
+      });
+      expect(normalizeSpellActivation({ type: 'reaction', value: 1 })).toEqual({
+        type: 'reaction',
+        value: 1
+      });
+      expect(normalizeSpellActivation(null)).toEqual({ type: '', value: null });
+    });
+
+    it('maps activation types to A/B/R/S/N badges', () => {
+      expect(getSpellActivationDisplay({ system: { activation: { type: 'action', cost: 1 } } })).toBe('A');
+      expect(getSpellActivationDisplay({ system: { activation: { type: 'bonus', value: 1 } } })).toBe('B');
+      expect(getSpellActivationDisplay({ system: { activation: { type: 'reaction' } } })).toBe('R');
+      expect(getSpellActivationDisplay({ system: { activation: { type: 'special' } } })).toBe('S');
+      expect(getSpellActivationDisplay({ system: { activation: { type: 'none' } } })).toBe('N');
+      expect(getSpellActivationDisplay({ system: { activation: {} } })).toBe('N');
+      expect(getSpellActivationDisplay({ system: {} })).toBe('N');
+    });
+
+    it('keeps timed activations readable', () => {
+      expect(getSpellActivationDisplay({
+        system: { activation: { type: 'minute', cost: 10 } }
+      })).toBe('10 minute');
+    });
+
+    it('reads VSM from properties or legacy components', () => {
+      expect(getSpellComponentsDisplay({
+        system: { properties: ['vocal', 'material'] }
+      })).toBe('V, M');
+      expect(getSpellComponentsDisplay({
+        system: { components: { vocal: true, somatic: true, material: false } }
+      })).toBe('V, S');
+      expect(getSpellComponentsDisplay({ system: {} })).toBe('');
     });
   });
 

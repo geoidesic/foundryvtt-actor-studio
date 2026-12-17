@@ -177,6 +177,87 @@ export function detectMissingSpellListSources(targets, foundDocs) {
   };
 }
 
+/** Activation type → short badge letter (issue #243). */
+const SPELL_ACTIVATION_ABBR = {
+  action: 'A',
+  bonus: 'B',
+  reaction: 'R',
+  special: 'S',
+  none: 'N'
+};
+
+/**
+ * Normalize activation across dnd5e 3.x (`cost`) and 4.x+ (`value`).
+ * @param {object|null|undefined} activation
+ * @returns {{ type: string, value: number|string|null|undefined, condition?: string }}
+ */
+export function normalizeSpellActivation(activation) {
+  if (!activation || typeof activation !== 'object') {
+    return { type: '', value: null };
+  }
+  const type = activation.type ?? '';
+  const value = activation.value ?? activation.cost ?? null;
+  return {
+    type,
+    value,
+    ...(activation.condition !== undefined ? { condition: activation.condition } : {})
+  };
+}
+
+/**
+ * Short activation badge: A / B / R / S / N, or timed cost+type (e.g. "10 minute").
+ * Prefers prepared `labels.activation` only for non-abbreviated timed types.
+ * @param {object} spell
+ * @returns {string}
+ */
+export function getSpellActivationDisplay(spell) {
+  const act = normalizeSpellActivation(spell?.system?.activation);
+  const type = String(act.type || '').toLowerCase().trim();
+
+  if (!type) return 'N';
+
+  if (Object.prototype.hasOwnProperty.call(SPELL_ACTIVATION_ABBR, type)) {
+    return SPELL_ACTIVATION_ABBR[type];
+  }
+
+  const label = spell?.labels?.activation;
+  if (typeof label === 'string' && label.trim()) return label.trim();
+
+  if (act.value != null && act.value !== '') {
+    return `${act.value} ${act.type}`;
+  }
+  return act.type || 'N';
+}
+
+/**
+ * V / S / M component letters from `system.properties` (dnd5e 3+) or legacy `components`.
+ * @param {object} spell
+ * @returns {string} e.g. "V, S, M" or ""
+ */
+export function getSpellComponentsDisplay(spell) {
+  const sys = spell?.system || {};
+  const letters = [];
+
+  const hasComponent = (key, legacyAbbr) => {
+    const props = sys.properties;
+    if (props instanceof Set && props.has(key)) return true;
+    if (Array.isArray(props) && props.includes(key)) return true;
+    if (typeof props === 'string' && props.split(',').map((s) => s.trim()).includes(key)) return true;
+
+    const comps = sys.components;
+    if (comps && typeof comps === 'object' && !Array.isArray(comps)) {
+      if (comps[key] === true) return true;
+      if (legacyAbbr && comps[legacyAbbr] === true) return true;
+    }
+    return false;
+  };
+
+  if (hasComponent('vocal', 'v')) letters.push('V');
+  if (hasComponent('somatic', 's')) letters.push('S');
+  if (hasComponent('material', 'm')) letters.push('M');
+  return letters.join(', ');
+}
+
 /**
  * Map a spell document/index entry into the availableSpells store shape.
  * Avoids reading the deprecated SpellData#preparation getter.
@@ -193,8 +274,20 @@ export function mapSpellDocToAvailableSpell(doc) {
     if (rawPrep) {
       return { mode: rawPrep.mode ?? 'prepared', prepared: rawPrep.prepared ?? false };
     }
+    // dnd5e 3.x still stores preparation as { mode, prepared }
+    if (sys.preparation && typeof sys.preparation === 'object') {
+      return {
+        mode: sys.preparation.mode ?? 'prepared',
+        prepared: sys.preparation.prepared ?? false
+      };
+    }
     return { mode: 'prepared', prepared: false };
   })();
+
+  const activation = normalizeSpellActivation(sys.activation);
+  const properties = sys.properties instanceof Set
+    ? Array.from(sys.properties)
+    : sys.properties;
 
   return {
     _id: doc.id || doc._id,
@@ -208,8 +301,13 @@ export function mapSpellDocToAvailableSpell(doc) {
       identifier: sys.identifier,
       preparation: prepObj,
       components: sys.components,
+      properties,
       description: sys.description,
-      activation: sys.activation
+      // Keep both shapes so UI can read value (4.x) or cost (3.x) safely.
+      activation: {
+        ...activation,
+        ...(sys.activation?.cost !== undefined ? { cost: sys.activation.cost } : {})
+      }
     },
     labels: doc.labels
   };

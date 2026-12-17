@@ -643,7 +643,10 @@
       "MaxLvl": "Max Spell Lvl.",
       "Spells": "Spells",
       "Cantrips": "Cantrips",
-      "Level": "Lvl"
+      "Level": "Lvl",
+      "School": "School",
+      "Activation": "Activation",
+      "Components": "Components"
     },
     "FeatSpells": {
       "Title": "Feat Spell Selection",

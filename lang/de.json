@@ -642,7 +642,10 @@
       "MaxLvl": "Max. Zauberstufe",
       "Spells": "Zauber",
       "Cantrips": "Zaubertricks",
-      "Level": "Stufe"
+      "Level": "Stufe",
+      "School": "Schule",
+      "Activation": "Aktivierung",
+      "Components": "Komponenten"
     },
     "FeatSpells": {
       "Title": "Talent-Zauberauswahl",

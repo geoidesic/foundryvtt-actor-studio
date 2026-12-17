@@ -1253,22 +1253,8 @@ export async function loadAvailableSpells(characterClassName = null) {
               }
 
               if (availableToClass) {
-                filteredSpells.push({
-                  _id: doc.id,
-                  name: doc.name,
-                  img: doc.img,
-                  type: doc.type,
-                  uuid: doc.uuid,
-                  system: {
-                    level: doc.system?.level || 0,
-                    school: doc.system?.school || 'unknown',
-                    preparation: { mode: 'prepared', prepared: false },
-                    components: {},
-                    description: { value: '' },
-                    activation: {}
-                  },
-                  labels: {}
-                });
+                // Preserve activation / components / properties (v3 used to stub these empty → "Unknown").
+                filteredSpells.push(mapSpellDocToAvailableSpell(doc));
               }
             }
 
@@ -1283,29 +1269,12 @@ export async function loadAvailableSpells(characterClassName = null) {
             const dtFilteredDocs = filterDocumentsByDT(pack, allDocs);
             window.GAS.log.d(`[SPELLS DEBUG] D&D 5e v3.x: after DT filtering ${dtFilteredDocs.length} documents from ${pack.collection}`);
 
-            const mapV3SpellDoc = (doc) => ({
-              _id: doc.id,
-              name: doc.name,
-              img: doc.img,
-              type: doc.type,
-              uuid: doc.uuid,
-              system: {
-                level: doc.system?.level || 0,
-                school: doc.system?.school || 'unknown',
-                preparation: { mode: 'prepared', prepared: false },
-                components: {},
-                description: { value: '' },
-                activation: {}
-              },
-              labels: {}
-            });
-
             let spells;
             if (spellListMembership?.hasLists) {
               const includeUnassigned = isCustomSpellListFilteringEnabled();
               spells = dtFilteredDocs
                 .filter((doc) => isSpellAllowedByListMembership(doc, spellListMembership, includeUnassigned))
-                .map(mapV3SpellDoc);
+                .map(mapSpellDocToAvailableSpell);
               window.GAS.log.d(
                 `[SPELLS DEBUG] D&D 5e v3.x journal-list filter: ${spells.length}/${dtFilteredDocs.length} spells for`,
                 characterClassName,
@@ -1317,7 +1286,7 @@ export async function loadAvailableSpells(characterClassName = null) {
               window.GAS.log.d('[SPELLS DEBUG] D&D 5e v3.x: no spell-list journals found; skipping class filtering');
               spells = dtFilteredDocs
                 .filter((doc) => doc.type === 'spell')
-                .map(mapV3SpellDoc);
+                .map(mapSpellDocToAvailableSpell);
             }
 
             allSpells.push(...spells);
@@ -1335,24 +1304,22 @@ export async function loadAvailableSpells(characterClassName = null) {
         // window.GAS.log.d('[SPELLS DEBUG] Using index-only approach (no class filtering)');
 
         // Get basic index with system properties (these ARE indexable)
-        const index = await pack.getIndex({ fields: ['system.level', 'system.school'] });
+        const index = await pack.getIndex({
+          fields: [
+            'system.level',
+            'system.school',
+            'system.activation',
+            'system.components',
+            'system.properties'
+          ]
+        });
 
         // Convert index to array for processing
         const indexEntries = Array.from(index.values());
 
         const spells = indexEntries
           .filter(entry => entry.type === "spell")
-          .map(entry => ({
-            _id: entry._id,
-            name: entry.name,
-            img: entry.img,
-            type: entry.type,
-            uuid: entry.uuid,
-            system: {
-              level: entry.system?.level || 0,
-              school: entry.system?.school || 'unknown'
-            }
-          }));
+          .map(entry => mapSpellDocToAvailableSpell(entry));
 
         allSpells.push(...spells);
         // window.GAS.log.d(`[SPELLSDEBUG ] Loaded ${spells.length} spells (index only) from ${pack.collection}`);

@@ -642,7 +642,10 @@
       "MaxLvl": "最大法術等級",
       "Spells": "法術",
       "Cantrips": "戲法",
-      "Level": "等級"
+      "Level": "等級",
+      "School": "學派",
+      "Activation": "施法時間",
+      "Components": "構材"
     },
     "FeatSpells": {
       "Title": "專長法術選擇",
