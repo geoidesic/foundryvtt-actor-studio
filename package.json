@@ -51,7 +51,7 @@
         "html2pug": "^4.0.0",
         "jsdom": "^24.1.0",
         "node-fetch": "^3.3.2",
-        "prettier": "^3.2.5",
+        "prettier": "^3.10.3",
         "pug": "^3.0.4",
         "pug-cli": "^1.0.0-alpha6",
         "svelte-preprocess": "^6.0.3",
