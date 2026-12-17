@@ -59,22 +59,100 @@ function storeEventHandler(elementId, element, event, handler) {
   eventHandlers.get(elementId).push({ element, event, handler, isNative });
 }
 
-export function openActorStudio(actorName, folderName = '', actorType = 'character') {
+/**
+ * Normalize positional or options-object args for opening Actor Studio.
+ * Macro-friendly options: `{ name, folder, type }` (aliases: actorName, folderName, actorType).
+ * @param {string|object} actorNameOrOptions
+ * @param {string} [folderName='']
+ * @param {string} [actorType='character']
+ * @returns {{ actorName: string, folderRef: string, actorType: string }}
+ */
+export function normalizeOpenActorStudioArgs(actorNameOrOptions, folderName = '', actorType = 'character') {
+  if (actorNameOrOptions && typeof actorNameOrOptions === 'object' && !Array.isArray(actorNameOrOptions)) {
+    return {
+      actorName: actorNameOrOptions.name ?? actorNameOrOptions.actorName ?? '',
+      folderRef: actorNameOrOptions.folder ?? actorNameOrOptions.folderName ?? '',
+      actorType: actorNameOrOptions.type ?? actorNameOrOptions.actorType ?? 'character',
+    };
+  }
+  return {
+    actorName: actorNameOrOptions ?? '',
+    folderRef: folderName ?? '',
+    actorType: actorType ?? 'character',
+  };
+}
+
+/**
+ * Resolve an Actor-directory folder id from a folder id or display name.
+ * If the folder cannot be found, returns null so the actor lands in the root.
+ * @param {string|null|undefined} folderRef
+ * @returns {string|null}
+ */
+export function resolveActorFolderId(folderRef) {
+  if (folderRef == null || folderRef === '') return null;
+
+  const folders = globalThis.game?.folders;
+  if (!folders) return null;
+
+  const byId = typeof folders.get === 'function' ? folders.get(folderRef) : null;
+  if (byId?.type === 'Actor') return byId.id ?? byId._id ?? null;
+
+  const findFolder = (predicate) => {
+    if (typeof folders.find === 'function') return folders.find(predicate);
+    const list = folders.contents ?? [];
+    return list.find?.(predicate) ?? null;
+  };
+
+  const exact = findFolder((f) => f?.type === 'Actor' && f?.name === folderRef);
+  if (exact) return exact.id ?? exact._id ?? null;
+
+  const lower = String(folderRef).toLowerCase();
+  const caseInsensitive = findFolder(
+    (f) => f?.type === 'Actor' && String(f?.name ?? '').toLowerCase() === lower
+  );
+  if (caseInsensitive) return caseInsensitive.id ?? caseInsensitive._id ?? null;
+
+  return null;
+}
+
+/**
+ * Open Actor Studio for a new character.
+ *
+ * Positional: `openActorStudio(name, folder, type)`
+ * Options object (macros): `openActorStudio({ name: '[T]', folder: game.user.name })`
+ *
+ * `folder` may be a folder id or Actor-directory folder name; missing folders fall back to root.
+ * @param {string|object} actorNameOrOptions
+ * @param {string} [folderName='']
+ * @param {string} [actorType='character']
+ */
+export function openActorStudio(actorNameOrOptions, folderName = '', actorType = 'character') {
   if (isOpeningActorStudio) return;
   if (userHasRightPermissions()) {
     if (document.querySelector('#foundryvtt-actor-studio-pc-sheet')) {
       ui.notifications.error('1. Actor Studio is already open and busy with another task. Please close the existing Actor Studio window before attempting to opening a new one.');
       return;
     }
+    const { actorName, folderRef, actorType: resolvedType } = normalizeOpenActorStudioArgs(
+      actorNameOrOptions,
+      folderName,
+      actorType
+    );
+    const folderId = resolveActorFolderId(folderRef);
     try {
         isOpeningActorStudio = true;
         resetStores();
-        new PCApplication(new Actor.implementation({ name: actorName, folder: folderName, type: actorType })).render(true, { focus: true });
+        new PCApplication(new Actor.implementation({
+          name: actorName,
+          folder: folderId,
+          type: resolvedType,
+        })).render(true, { focus: true });
     } catch (error) {
         console.error('[GAS] openActorStudio failed', {
           actorName,
-          folderName,
-          actorType,
+          folderRef,
+          folderId,
+          actorType: resolvedType,
           error,
           message: error?.message,
           stack: error?.stack
@@ -243,6 +321,8 @@ export default {
   renderASButtonInCreateActorApplication,
   renderActorStudioSidebarButton,
   openActorStudio,
+  normalizeOpenActorStudioArgs,
+  resolveActorFolderId,
   cleanupAllEventHandlers
 }
 

@@ -15,7 +15,7 @@ import { captureAdvancement } from '~/src/hooks/captureAdvancement.js';
 import { renderAdvancementManager } from '~/src/hooks/advancementManager.js';
 import { renderCompendium } from '~/src/hooks/renderCompendium.js';
 import { renderASButtonInCreateActorApplication, renderActorStudioSidebarButton, cleanupAllEventHandlers, cleanupEventHandlers } from '~/src/hooks/actorStudioStartButtons.js';
-import { openActorStudio } from '~/src/hooks/actorStudioStartButtons.js';
+import { openActorStudio, normalizeOpenActorStudioArgs } from '~/src/hooks/actorStudioStartButtons.js';
 
 
 
@@ -224,11 +224,20 @@ Hooks.on('renderActorDirectory', async (app, html) => {
   renderActorStudioSidebarButton(app, html);
 })
 
-Hooks.on('gas.openActorStudio', (actorName, folderName, actorType) => {
-  openActorStudio(actorName, folderName, actorType);
-  
+// Macro-friendly entry point: Hooks.call('gas.openActorStudio', ...) or window.GAS.openActorStudio(...)
+window.GAS = window.GAS || {};
+window.GAS.openActorStudio = openActorStudio;
+
+Hooks.on('gas.openActorStudio', (actorNameOrOptions, folderName, actorType) => {
+  openActorStudio(actorNameOrOptions, folderName, actorType);
+
   // Track actor studio opened
   if (window.GASUsageTracker) {
-    window.GASUsageTracker.trackActorStudioOpened(actorName, folderName, actorType);
+    const normalized = normalizeOpenActorStudioArgs(actorNameOrOptions, folderName, actorType);
+    window.GASUsageTracker.trackActorStudioOpened(
+      normalized.actorName,
+      normalized.folderRef,
+      normalized.actorType
+    );
   }
 });
