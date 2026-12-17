@@ -27,10 +27,20 @@ describe('advancementSpellDelegation', () => {
     safeGetSetting.mockImplementation((module, key, defaultValue) => defaultValue);
   });
 
-  it('detects spell ItemChoice via configuration.type', () => {
+  it('detects spell ItemChoice via configuration.type, restriction, or spell block', () => {
     expect(isSpellItemChoiceAdvancement({
       type: 'ItemChoice',
       configuration: { type: 'spell' }
+    })).toBe(true);
+
+    expect(isSpellItemChoiceAdvancement({
+      type: 'ItemChoice',
+      configuration: { restriction: { type: 'spell' } }
+    })).toBe(true);
+
+    expect(isSpellItemChoiceAdvancement({
+      type: 'ItemChoice',
+      configuration: { spell: { ability: ['wis'] } }
     })).toBe(true);
 
     expect(isSpellItemChoiceAdvancement({

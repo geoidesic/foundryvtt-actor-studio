@@ -923,15 +923,28 @@ const clearPlayerAdvancementGuardrails = (element) => {
 
 /**
  * When enableSpellSelection is on, hide spell ItemChoice pick UI on Advancements
- * (picks happen on the Spells tab). Keep ability / replacement controls visible (#306).
+ * (picks happen on the Spells tab — creation and Level Up). Keep ability /
+ * replacement controls visible (#306).
+ *
+ * Covers dnd5e 3.3.1 / 5.x ApplicationV1 and 6.x ApplicationV2 form shells.
  */
 const syncDelegatedSpellItemChoiceUi = (element, currentProcess) => {
   if (!element?.length) return;
 
   const flow = getAdvancementFlowFromProcess(currentProcess);
-  const forms = element.find('form[data-type="ItemChoice"]');
+  const forms = element.find('form[data-type="ItemChoice"], form.item-choice');
 
-  forms.each((_, formEl) => {
+  const rootEl = element[0];
+  const rootIsItemChoiceForm = rootEl?.matches?.(
+    'form[data-type="ItemChoice"], form.item-choice'
+  );
+  const formElements = [];
+  forms.each((_, formEl) => formElements.push(formEl));
+  if (rootIsItemChoiceForm && !formElements.includes(rootEl)) {
+    formElements.push(rootEl);
+  }
+
+  formElements.forEach((formEl) => {
     const $form = $(formEl);
     const formFlow = findAdvancementFlow(currentProcess, formEl.dataset?.id || $form.attr?.('data-id'))
       || flow;

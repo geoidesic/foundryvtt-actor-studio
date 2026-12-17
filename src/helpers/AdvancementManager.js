@@ -178,12 +178,39 @@ export class AdvancementManager {
           ? String(titleElement.text() || '').trim()
           : '';
 
+        // Resolve flow so #306 spell delegation / #219 subclass delegation
+        // apply during auto-skip on both creation and Level Up.
+        let flow = null;
+        try {
+          const currentProcess = get(this.inProcessStore);
+          const flows = currentProcess?.app?.flows;
+          if (advancementId && flows) {
+            if (typeof flows.get === 'function') {
+              flow = flows.get(advancementId) || null;
+            }
+            if (!flow && typeof flows.values === 'function') {
+              for (const candidate of flows.values()) {
+                if (candidate?.advancement?.id === advancementId) {
+                  flow = candidate;
+                  break;
+                }
+              }
+            }
+          }
+          if (!flow) {
+            flow = currentProcess?.app?.step?.flow ?? null;
+          }
+        } catch (flowError) {
+          window.GAS?.log?.w?.('[AUTO-ADVANCE] Failed to resolve advancement flow:', flowError);
+        }
+
         const context = {
           index,
           dialog,
           advancementId,
           advancementType,
-          title
+          title,
+          flow
         };
 
         // Selective GM skip: informational Next only — never after a choice step,

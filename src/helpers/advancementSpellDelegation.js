@@ -3,6 +3,7 @@ import { safeGetSetting } from '~/src/helpers/Utility';
 
 /**
  * True when Actor Studio spell selection is enabled (Spells tab owns spell picks).
+ * Applies to both character creation and Level Up journeys.
  */
 export function isSpellSelectionDelegationEnabled() {
   return Boolean(safeGetSetting(MODULE_ID, 'enableSpellSelection', false));
@@ -11,13 +12,25 @@ export function isSpellSelectionDelegationEnabled() {
 /**
  * dnd5e ItemChoice advancements for spells use configuration.type === "spell"
  * (Magic Initiate cantrips/1st-level, Magical Secrets, etc.).
+ * Also accept restriction.type === "spell" and a non-null configuration.spell
+ * block (3.3.1 / 5.x / 6.x shapes).
  *
  * @param {Object|null|undefined} advancement
  * @returns {boolean}
  */
 export function isSpellItemChoiceAdvancement(advancement) {
   if (!advancement || advancement.type !== 'ItemChoice') return false;
-  return advancement.configuration?.type === 'spell';
+
+  const configuration = advancement.configuration || {};
+  if (configuration.type === 'spell') return true;
+
+  const restrictionType = configuration.restriction?.type || advancement.restriction?.type;
+  if (restrictionType === 'spell') return true;
+
+  // Spell-config block present (ability / preparation rules) implies a spell ItemChoice.
+  if (configuration.spell != null) return true;
+
+  return false;
 }
 
 /**
@@ -29,7 +42,8 @@ export function isSpellItemChoiceFlow(flow) {
 }
 
 /**
- * When spell selection is enabled, spell ItemChoice picks belong on the Spells tab.
+ * When spell selection is enabled, spell ItemChoice picks belong on the Spells tab
+ * for both creation and Level Up (#306).
  *
  * @param {Object|null|undefined} flow
  * @returns {boolean}

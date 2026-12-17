@@ -31,9 +31,13 @@
   onMount(() => {
     // window.GAS.log.d("Advancements tab mounted");
     Hooks.call("gas.captureAdvancement", true);
-    
-    // Set read-only state for other tabs
-    readOnlyTabs.set(getCoreCreationReadOnlyTabs(true));
+
+    // Freeze prior tabs: creation cores, or Level Up class/level selection.
+    if ($isLevelUp) {
+      readOnlyTabs.set(['level-up']);
+    } else {
+      readOnlyTabs.set(getCoreCreationReadOnlyTabs(true));
+    }
   });
 </script>
 
@@ -359,11 +363,13 @@
   text-align: right
   margin-right: 0.5rem
 
-// #306: spell ItemChoice picks move to Spells tab when enableSpellSelection is on.
-// Keep Options fieldset (ability / no-replacement); hide chosen list + browse pill.
+// #306: spell ItemChoice picks move to Spells tab when enableSpellSelection is on
+// (creation and Level Up). Keep Options fieldset (ability / no-replacement).
 :global(.gas-advancements form.gas-spell-choice-delegated .items-section),
 :global(.gas-advancements form.gas-spell-choice-delegated .pill-lg[data-action="browse"]),
 :global(.gas-advancements form.gas-spell-choice-delegated [data-action="browse"]),
+:global(.gas-advancements form.gas-spell-choice-delegated [data-action="delete"]),
+:global(.gas-advancements form.gas-spell-choice-delegated [data-action="deleteItem"]),
 :global(.gas-advancements form.gas-spell-choice-delegated .drop-target),
 :global(.gas-advancements form.gas-spell-choice-delegated ul.icon-list)
   display: none !important
