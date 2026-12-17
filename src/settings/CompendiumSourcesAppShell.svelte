@@ -6,7 +6,7 @@
   import { showReloadRequiredConfirm } from './confirmationHelpers';
   import { Timing } from '@typhonjs-fvtt/runtime/util';
   import { MODULE_ID, DEFAULT_SOURCES } from '~/src/helpers/constants';
-  import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion, sanitizeCompendiumSourcesSettings } from '~/src/helpers/Utility';
+  import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion, sanitizeCompendiumSourcesSettings, invalidateSubclassPackIndexCache } from '~/src/helpers/Utility';
 
   export let elementRoot;
 
@@ -148,7 +148,8 @@
     const { cleaned } = sanitizeCompendiumSourcesSettings(selectedSources);
     selectedSources = cleaned;
     await game.settings.set(MODULE_ID, 'compendiumSources', cleaned);
-    
+    invalidateSubclassPackIndexCache();
+
     const result = await showReloadRequiredConfirm({ world: true });
 
     if (result) {

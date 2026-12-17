@@ -29,12 +29,13 @@ import {
   extractMapIteratorObjectProperties,
   getPacksFromSettings,
   illuminatedDescription,
-  extractItemsFromPacksAsync,
   safeGetSetting,
   isSelectionAutomationEnabled,
   getSelectionAutomationValue,
   getAdvancementEntryCount,
   createSelectionRequestGuard,
+  getFilteredSubclassesForClassIdentifier,
+  getSubclassPackIndexEntries,
 } from "~/src/helpers/Utility.js";
 
 import StandardTabLayout from "~/src/components/organisms/StandardTabLayout.svelte";
@@ -106,29 +107,18 @@ const decorators = {
 /** FILTERS*/
 const filters = {
   getFilteredSubclassIndex: async () => {
-    window.GAS.log.d('[DEBUG] getFilteredSubclassIndex called');
-    let mappedSubClassIndex = await extractItemsFromPacksAsync(
+    return getFilteredSubclassesForClassIdentifier(
+      $levelUpClassObject?.system?.identifier,
       subClassesPacks,
-      ["name->label", "img", "type", "folder", "uuid->value", "_id"],
-      ["system.classIdentifier"],
     );
-    window.GAS.log.d('[DEBUG] mappedSubClassIndex before filtering:', mappedSubClassIndex);
-    window.GAS.log.d('[DEBUG] levelUpClassObject:', $levelUpClassObject);
-    window.GAS.log.d('[DEBUG] levelUpClassObject?.system?.identifier:', $levelUpClassObject?.system?.identifier);
-
-    mappedSubClassIndex = mappedSubClassIndex.filter((x) => {
-      const matches = x.system?.classIdentifier == $levelUpClassObject?.system?.identifier;
-      window.GAS.log.d('[DEBUG] Checking subclass:', x.label, 'classIdentifier:', x.system?.classIdentifier, 'matches:', matches);
-      return matches;
-    });
-
-    const output = mappedSubClassIndex
-      .flat()
-      .sort((a, b) => a.label.localeCompare(b.label));
-    window.GAS.log.d('[DEBUG] Final filtered subclasses:', output);
-    return output;
   }
 }
+
+onMount(() => {
+  getSubclassPackIndexEntries(subClassesPacks).catch((error) => {
+    window.GAS?.log?.w?.('[LevelUp] Failed to warm subclass pack index', error);
+  });
+});
 
 /** GETTERS */
 const getters = {

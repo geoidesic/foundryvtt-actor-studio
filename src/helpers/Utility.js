@@ -861,6 +861,7 @@ function scheduleSanitizeAndPersistCompendiumSources() {
 
     try {
       await game.settings.set(MODULE_ID, 'compendiumSources', cleaned);
+      invalidateSubclassPackIndexCache();
       window.GAS?.log?.i?.(
         '[Utility] Removed invalid compendium packs for',
         cleanedTypes.join(', '),
@@ -2065,6 +2066,94 @@ export const deleteActorItem = async (actor, itemId) => {
  * @param {Object} val - The value to update the source with
  * @returns {Promise<void>} A promise that resolves when the source is updated
  */
+
+/** Cached lightweight subclass pack index (see getSubclassPackIndexEntries). */
+let subclassPackIndexCache = null;
+let subclassPackIndexCacheKey = null;
+let subclassPackIndexInflight = null;
+
+const SUBCLASS_INDEX_KEYS = ["name->label", "img", "type", "folder", "uuid->value", "_id"];
+const SUBCLASS_INDEX_EXTRA_FIELDS = ["system.classIdentifier"];
+
+/**
+ * Invalidate the cached subclass pack index (e.g. after compendium source settings change).
+ */
+export function invalidateSubclassPackIndexCache() {
+  subclassPackIndexCache = null;
+  subclassPackIndexCacheKey = null;
+  subclassPackIndexInflight = null;
+}
+
+function subclassPacksCacheKey(packs) {
+  return (packs || [])
+    .map((pack) => pack?.metadata?.id || pack?.collection || pack?.metadata?.name || '')
+    .filter(Boolean)
+    .sort()
+    .join('|');
+}
+
+/**
+ * Load (and cache) a lightweight index of configured subclass source packs,
+ * including system.classIdentifier for filtering. Avoids re-calling pack.getIndex
+ * on every class selection (#282).
+ *
+ * @param {Array} [packs] - Compendium packs; defaults to subclasses setting packs
+ * @returns {Promise<Array>} Index entries with label/img/type/uuid/system.classIdentifier
+ */
+export async function getSubclassPackIndexEntries(packs = getPacksFromSettings('subclasses')) {
+  const key = subclassPacksCacheKey(packs);
+  if (subclassPackIndexCache && subclassPackIndexCacheKey === key) {
+    return subclassPackIndexCache;
+  }
+  if (subclassPackIndexInflight && subclassPackIndexCacheKey === key) {
+    return subclassPackIndexInflight;
+  }
+
+  subclassPackIndexCacheKey = key;
+  subclassPackIndexInflight = (async () => {
+    const entries = await extractItemsFromPacksAsync(
+      packs || [],
+      SUBCLASS_INDEX_KEYS,
+      SUBCLASS_INDEX_EXTRA_FIELDS,
+    );
+    subclassPackIndexCache = entries;
+    subclassPackIndexInflight = null;
+    return entries;
+  })();
+
+  try {
+    return await subclassPackIndexInflight;
+  } catch (error) {
+    subclassPackIndexInflight = null;
+    subclassPackIndexCache = null;
+    subclassPackIndexCacheKey = null;
+    throw error;
+  }
+}
+
+/**
+ * Subclass dropdown options for a class identifier, from a cached pack index.
+ * Only index metadata is loaded here; full documents stay on fromUuid(selected).
+ *
+ * @param {string|null|undefined} classIdentifier
+ * @param {Array} [packs]
+ * @returns {Promise<Array>} Sorted subclass select options
+ */
+export async function getFilteredSubclassesForClassIdentifier(
+  classIdentifier,
+  packs = getPacksFromSettings('subclasses'),
+) {
+  if (!classIdentifier) return [];
+
+  const entries = await getSubclassPackIndexEntries(packs);
+  const showPackLabelInSelect = safeGetSetting(MODULE_ID, 'showPackLabelInSelect', false);
+
+  return entries
+    .filter((entry) => entry.type === 'subclass' && entry.system?.classIdentifier == classIdentifier)
+    .sort((a, b) =>
+      a.label.localeCompare(showPackLabelInSelect ? b.compoundLabel : b.label),
+    );
+}
 
 /**
  * Get filtered feats from configured compendium sources

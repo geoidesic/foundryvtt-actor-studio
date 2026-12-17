@@ -4,7 +4,6 @@
   import {
     extractMapIteratorObjectProperties,
     extractItemsFromPacksSync,
-    extractItemsFromPacksAsync,
     getPacksFromSettings,
     getAdvancementValue,
     getSubclassLevel,
@@ -15,6 +14,8 @@
     getSelectionAutomationValue,
     createSelectionRequestGuard,
     canCommitSelectionWrite,
+    getFilteredSubclassesForClassIdentifier,
+    getSubclassPackIndexEntries,
   } from "~/src/helpers/Utility.js";
 
 
@@ -117,27 +118,18 @@
   };
 
   const getFilteredSubclassIndex = async () => {
-    let filteredSubClassIndex = [];
-    
-    let mappedSubClassIndex = await extractItemsFromPacksAsync(
+    return getFilteredSubclassesForClassIdentifier(
+      $characterClass?.system?.identifier,
       subClassesPacks,
-      ["name->label", "img", "type", "folder", "uuid->value", "_id"],
-      ["system.classIdentifier"],
     );
-
-    mappedSubClassIndex = mappedSubClassIndex.filter((x) => {
-      return x.system?.classIdentifier == $characterClass?.system?.identifier;
-    });
-
-    const output = mappedSubClassIndex
-      .flat()
-      .sort((a, b) =>
-        a.label.localeCompare(
-          showPackLabelInSelect ? b.compoundLabel : b.label,
-        ),
-      );
-    return output;
   };
+
+  // Warm subclass pack index once so the first class pick is not paying getIndex cost.
+  onMount(() => {
+    getSubclassPackIndexEntries(subClassesPacks).catch((error) => {
+      window.GAS?.log?.w?.('[Class] Failed to warm subclass pack index', error);
+    });
+  });
 
   const handleSelectClass = async (option) => {
     const isCurrent = classSelectionGuard.begin();
@@ -176,16 +168,22 @@
 
     await tick();
     if (!isCurrent()) return;
-    subClassesIndex = await getFilteredSubclassIndex();
+
+    // Subclass options (cached index) and description enrich in parallel — only the
+    // selected class document was fully loaded above (#282).
+    await Promise.all([
+      (async () => {
+        subClassesIndex = await getFilteredSubclassIndex();
+        if (!isCurrent()) return;
+        $subClassesForClass = subClassesIndex;
+      })(),
+      updateClassRichHTML(),
+    ]);
     if (!isCurrent()) return;
-    $subClassesForClass = subClassesIndex;
-    // window.GAS.log.d('subClassesForClass', $subClassesForClass);
 
     await tick();
     if (!isCurrent()) return;
     await importClassAdvancements();
-    if (!isCurrent()) return;
-    await updateClassRichHTML();
   };
 
   async function updateClassRichHTML() {
@@ -290,10 +288,8 @@
   $: classGetsSubclassThisLevel = subClassLevel && subClassLevel === $level;
   // isDisabled now handled by StandardTabLayout
 
-  $: if ($characterClass && html) {
-    updateClassRichHTML();
-  }
-
+  // Description enrich runs from handleSelectClass (parallel with subclass index).
+  // Do not also reactive-call updateClassRichHTML here — that double-enriched (#282 / #295).
 
   $: subClassHeader = "";
 
