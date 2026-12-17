@@ -316,6 +316,7 @@ export function registerMulticlassTests(context) {
     assert.ok(actor, 'Fighter actor should exist for level-up');
 
     await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+    await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
     await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
     window.GAS.quenchAutomation = {
       enabled: true,
@@ -453,6 +454,7 @@ export function registerMulticlassTests(context) {
     assert.ok(actor, 'Fighter actor should exist for multiclass');
 
     await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+    await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
     await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
     await game.settings.set(MODULE_ID, 'enableEquipmentSelection', false);
     await game.settings.set(MODULE_ID, 'enableEquipmentPurchase', false);

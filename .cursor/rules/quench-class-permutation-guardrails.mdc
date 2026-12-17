@@ -7,7 +7,8 @@ alwaysApply: true
 - Keep class blocks split into four ordered tests: creation, open-level-up-app, level 1->2, level 2->3.
 - For each class block, set in level-up tests:
   - `game.settings.set(MODULE_ID, 'milestoneLeveling', true)`
-  - `game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true)`
+  - `game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average')`
+  - `game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true)` (legacy sync)
 - Use class-specific actor ids and names per describe block; do not share actor state across class describes.
 - Use a unique actor name per run and recover actor id from `game.actors` by that name if store id is null.
 - In sheet interaction helper, prioritize `button.level-up` clicks for standard dnd5e sheet behavior.

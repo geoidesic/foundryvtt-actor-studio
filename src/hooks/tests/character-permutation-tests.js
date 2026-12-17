@@ -52,6 +52,7 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
   let originalEnableLevelUp = true;
   let originalMilestoneLeveling = false;
   let originalForceTakeAverageHitPoints = false;
+  let originalHitPointAdvancementMode = 'allow';
   let classActorId = null;
   let classActor = null;
   const testActorName = `Quench ${classConfig.displayName} Automation ${Date.now()}`;
@@ -910,9 +911,11 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
     originalEnableLevelUp = safeGetSetting(MODULE_ID, 'enableLevelUp', true);
     originalMilestoneLeveling = safeGetSetting(MODULE_ID, 'milestoneLeveling', false);
     originalForceTakeAverageHitPoints = safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false);
+    originalHitPointAdvancementMode = safeGetSetting(MODULE_ID, 'hitPointAdvancementMode', 'allow');
 
     await game.settings.set(MODULE_ID, 'enableLevelUp', true);
     await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+    await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
     await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
   };
 
@@ -932,6 +935,7 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
     } finally {
       await game.settings.set(MODULE_ID, 'enableLevelUp', originalEnableLevelUp);
       await game.settings.set(MODULE_ID, 'milestoneLeveling', originalMilestoneLeveling);
+      await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', originalHitPointAdvancementMode);
       await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', originalForceTakeAverageHitPoints);
       for (const [key, value] of Object.entries(savedDebugState)) window.GAS[key] = value;
     }
@@ -1015,6 +1019,7 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
     assert.ok(actor, `Existing created ${classIdentifier} actor should be available for level-up tests`);
 
     await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+    await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
     await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
     window.GAS.quenchAutomation = { enabled: true, allowLegacyRootValues: false, advancements: { enabled: true }, selections: {} };
 
@@ -1233,6 +1238,7 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
     };
 
     await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+    await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
     await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
     await game.settings.set(MODULE_ID, 'enableEquipmentSelection', false);
     await game.settings.set(MODULE_ID, 'enableEquipmentPurchase', false);

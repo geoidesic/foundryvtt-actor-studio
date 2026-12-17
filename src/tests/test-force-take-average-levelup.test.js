@@ -10,10 +10,17 @@ vi.mock('~/src/helpers/constants', () => ({
   MODULE_ID: 'foundryvtt-actor-studio'
 }));
 
+const settingValues = {
+  hitPointAdvancementMode: 'average',
+  forceTakeAverageHitPoints: false,
+  disableAdvancementCapture: false
+};
+
 vi.mock('~/src/helpers/Utility', () => ({
   safeGetSetting: vi.fn((moduleId, key, defaultValue) => {
-    if (key === 'forceTakeAverageHitPoints') return true;
-    if (key === 'disableAdvancementCapture') return false;
+    if (Object.prototype.hasOwnProperty.call(settingValues, key)) {
+      return settingValues[key];
+    }
     return defaultValue;
   })
 }));
@@ -148,6 +155,26 @@ class JQueryWrapper {
     return this;
   }
 
+  removeAttr(name) {
+    this.elements.forEach((element) => {
+      if (typeof element.removeAttribute === 'function') {
+        element.removeAttribute(name);
+      } else if (element.attributes) {
+        delete element.attributes[name];
+      }
+    });
+    return this;
+  }
+
+  removeAttribute(name) {
+    this.elements.forEach((element) => {
+      if (typeof element.removeAttribute === 'function') {
+        element.removeAttribute(name);
+      }
+    });
+    return this;
+  }
+
   is(selector) {
     if (selector === ':checked') {
       return Boolean(this.elements[0]?.checked);
@@ -237,6 +264,13 @@ class MockHTMLElement {
 
   getAttribute(name) {
     return this.attributes[name] ?? null;
+  }
+
+  removeAttribute(name) {
+    delete this.attributes[name];
+    if (name === 'checked') {
+      this.checked = false;
+    }
   }
 
   addEventListener(type, handler) {
@@ -363,8 +397,12 @@ const createDocument = () => {
   };
 };
 
-describe('forceTakeAverageHitPoints level-up fallback', () => {
+describe('hitPointAdvancementMode level-up automation', () => {
   beforeEach(() => {
+    settingValues.hitPointAdvancementMode = 'average';
+    settingValues.forceTakeAverageHitPoints = false;
+    settingValues.disableAdvancementCapture = false;
+
     const document = createDocument();
     const actorStudioRoot = document.createElement('div');
     actorStudioRoot.setAttribute('id', 'foundryvtt-actor-studio-pc-sheet');
@@ -493,7 +531,10 @@ describe('forceTakeAverageHitPoints level-up fallback', () => {
     expect(averageRadio).toBeTruthy();
     expect(rollButton).toBeTruthy();
     expect(averageRadio.checked).toBe(true);
-    expect(window.GAS.log.d).toHaveBeenCalledWith('[forceTakeAverageHitPoints] proceeding via control-detection fallback');
+    expect(window.GAS.log.d).toHaveBeenCalledWith(
+      '[hitPointAdvancementMode] proceeding via control-detection fallback',
+      { mode: 'average' }
+    );
 
     const rollClickEvent = new MockEvent('click', { bubbles: true, cancelable: true });
     rollClickEvent.target = rollButton;
@@ -575,5 +616,129 @@ describe('forceTakeAverageHitPoints level-up fallback', () => {
 
     expect(useAverageCheckbox.checked).toBe(true);
     expect(useAverageCheckbox.getAttribute('checked')).toBe('checked');
+  });
+
+  it('supports dnd5e 3.3.x averageCheckbox and locks roll on Foundry 12', async () => {
+    window.GAS.dnd5eVersion = 3;
+
+    const advancementRoot = document.createElement('div');
+    const rolls = document.createElement('div');
+    rolls.setAttribute('class', 'rolls');
+    const averageCheckbox = document.createElement('input');
+    averageCheckbox.type = 'checkbox';
+    averageCheckbox.setAttribute('type', 'checkbox');
+    averageCheckbox.setAttribute('class', 'averageCheckbox');
+    const rollButton = document.createElement('button');
+    rollButton.setAttribute('type', 'button');
+    rollButton.setAttribute('class', 'rollButton');
+    rolls.appendChild(averageCheckbox);
+    rolls.appendChild(rollButton);
+    advancementRoot.appendChild(rolls);
+
+    currentProcessStore.value = {
+      id: 'levelup-hp-process-v12',
+      app: {
+        // dnd5e 3.x supplies a jQuery-wrapped element to the advancement manager.
+        element: new JQueryWrapper([advancementRoot]),
+        step: {
+          flow: {
+            advancement: {
+              type: 'HitPoints',
+              title: 'Hit Points'
+            }
+          }
+        }
+      }
+    };
+
+    const module = await import('../hooks/captureAdvancement.js');
+    module.captureAdvancement();
+
+    expect(averageCheckbox.checked).toBe(true);
+    expect(rollButton.getAttribute('data-gas-force-locked')).toBe('true');
+  });
+
+  it('force roll unchecks average and leaves roll clickable', async () => {
+    settingValues.hitPointAdvancementMode = 'roll';
+    window.GAS.dnd5eVersion = 6;
+
+    const advancementRoot = document.createElement('div');
+    const useAverageCheckbox = document.createElement('dnd5e-checkbox');
+    const rollButton = document.createElement('button');
+    useAverageCheckbox.setAttribute('name', 'useAverage');
+    useAverageCheckbox.checked = true;
+    useAverageCheckbox.setAttribute('checked', 'checked');
+    rollButton.setAttribute('type', 'button');
+    rollButton.setAttribute('data-action', 'rollHitPoints');
+    rollButton._listeners = rollButton._listeners || new Map();
+    let rolled = false;
+    rollButton.addEventListener('click', () => {
+      rolled = true;
+    });
+    advancementRoot.appendChild(useAverageCheckbox);
+    advancementRoot.appendChild(rollButton);
+
+    currentProcessStore.value = {
+      id: 'levelup-hp-process-roll',
+      app: {
+        element: advancementRoot,
+        step: {
+          flow: {
+            advancement: {
+              type: 'HitPoints',
+              title: 'Hit Points'
+            }
+          }
+        }
+      }
+    };
+
+    const module = await import('../hooks/captureAdvancement.js');
+    module.captureAdvancement();
+
+    expect(useAverageCheckbox.checked).toBe(false);
+    expect(rolled).toBe(false);
+    expect(useAverageCheckbox.getAttribute('data-gas-force-locked')).toBe('true');
+  });
+
+  it('force roll auto-roll clicks the roll button on dnd5e 6.x', async () => {
+    settingValues.hitPointAdvancementMode = 'rollAuto';
+    window.GAS.dnd5eVersion = 6;
+
+    const advancementRoot = document.createElement('div');
+    const useAverageCheckbox = document.createElement('dnd5e-checkbox');
+    const rollButton = document.createElement('button');
+    useAverageCheckbox.setAttribute('name', 'useAverage');
+    useAverageCheckbox.checked = true;
+    useAverageCheckbox.setAttribute('checked', 'checked');
+    rollButton.setAttribute('type', 'button');
+    rollButton.setAttribute('data-action', 'rollHitPoints');
+    let rolled = false;
+    rollButton.addEventListener('click', () => {
+      rolled = true;
+    });
+    advancementRoot.appendChild(useAverageCheckbox);
+    advancementRoot.appendChild(rollButton);
+
+    currentProcessStore.value = {
+      id: 'levelup-hp-process-roll-auto',
+      app: {
+        element: advancementRoot,
+        step: {
+          flow: {
+            advancement: {
+              type: 'HitPoints',
+              title: 'Hit Points'
+            }
+          }
+        }
+      }
+    };
+
+    const module = await import('../hooks/captureAdvancement.js');
+    module.captureAdvancement();
+
+    expect(useAverageCheckbox.checked).toBe(false);
+    expect(rolled).toBe(true);
   });
 });

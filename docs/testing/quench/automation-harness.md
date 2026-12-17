@@ -87,7 +87,7 @@ window.GAS.quenchAutomation = {
 ## Notes for Force Take Average / Custom Feat permutations
 
 - Keep per-feature behavior controlled by module settings in your test setup:
-  - `forceTakeAverageHitPoints`
+  - `hitPointAdvancementMode` (`average`; legacy `forceTakeAverageHitPoints` still honored)
   - `enableCustomFeatSelector`
 - Use `resolveAction` to pause or force specific advancement steps when validating these permutations.
 

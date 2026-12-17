@@ -5,7 +5,7 @@ alwaysApply: true
 ---
 
 - For any class progression / level-up tests, always set `game.settings.set(MODULE_ID, 'milestoneLeveling', true)` before attempting level-up actions.
-- For class progression / level-up tests, also set `game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true)` before level-up interactions.
+- For class progression / level-up tests, also set `game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average')` (and legacy `forceTakeAverageHitPoints` true) before level-up interactions.
 - Do not rely on default settings for level-up tests.
 - If a test includes class level progression (e.g., 1->2, 2->3), assert this setting step is present in setup.
 

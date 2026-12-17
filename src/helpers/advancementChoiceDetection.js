@@ -4,6 +4,7 @@ import {
   hasUnresolvedSpellAbilitySelect,
   shouldDelegateSpellItemChoice
 } from '~/src/helpers/advancementSpellDelegation';
+import { isHitPointAdvancementFullyAutomated } from '~/src/helpers/hitPointAdvancementMode';
 
 /**
  * Selectors that indicate the player must make (or review) a choice on an
@@ -716,8 +717,8 @@ export function advancementStepRequiresPlayerChoice($dialog, context = {}) {
   }
 
   if (isHitPointStep($dialog, advancementType, context)) {
-    // When the GM forces average HP, the player no longer has a meaningful choice.
-    if (safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false)) {
+    // Average and auto-roll are fully GM-driven; allow/force-roll still need the player.
+    if (isHitPointAdvancementFullyAutomated()) {
       return false;
     }
     return true;

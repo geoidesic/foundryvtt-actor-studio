@@ -55,12 +55,13 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
         .setting-item
           label
-            input(
-              type="checkbox"
-              bind:checked="{forceTakeAverageHitPoints}"
-            )
-            span {game.i18n.localize('GAS.Setting.forceTakeAverageHitPoints.Name')}
-          p.hint {game.i18n.localize('GAS.Setting.forceTakeAverageHitPoints.Hint')}
+            span {game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Name')}
+            select(bind:value="{hitPointAdvancementMode}")
+              option(value="allow") {game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.allow')}
+              option(value="average") {game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.average')}
+              option(value="roll") {game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.roll')}
+              option(value="rollAuto") {game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.rollAuto')}
+          p.hint {game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Hint')}
 
         .setting-item
           label
@@ -150,6 +151,10 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
     DEFAULT_CHARACTER_CREATION_TAB_ORDER,
     normalizeCharacterCreationTabOrder,
   } from '~/src/helpers/characterCreationTabOrder';
+  import {
+    getHitPointAdvancementMode,
+    setHitPointAdvancementMode,
+  } from '~/src/helpers/hitPointAdvancementMode';
 
   export let elementRoot;
 
@@ -178,7 +183,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   let autoSkipNonChoiceAdvancements = safeGetSetting(MODULE_ID, 'autoSkipNonChoiceAdvancements', false);
   let autoSkipNextButtonFlashMs = safeGetSetting(MODULE_ID, 'autoSkipNextButtonFlashMs', 450);
   let playerAdvancementSelectionGuardrails = safeGetSetting(MODULE_ID, 'playerAdvancementSelectionGuardrails', false);
-  let forceTakeAverageHitPoints = safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false);
+  let hitPointAdvancementMode = getHitPointAdvancementMode();
   let advancementCaptureTimerThreshold = safeGetSetting(MODULE_ID, 'advancementCaptureTimerThreshold', 300);
   let enableCustomFeatSelector = safeGetSetting(MODULE_ID, 'enableCustomFeatSelector', false);
   let characterCreationTabOrder = normalizeCharacterCreationTabOrder(
@@ -222,7 +227,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
       await game.settings.set(MODULE_ID, 'autoSkipNonChoiceAdvancements', autoSkipNonChoiceAdvancements);
       await game.settings.set(MODULE_ID, 'autoSkipNextButtonFlashMs', autoSkipNextButtonFlashMs);
       await game.settings.set(MODULE_ID, 'playerAdvancementSelectionGuardrails', playerAdvancementSelectionGuardrails);
-      await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', forceTakeAverageHitPoints);
+      await setHitPointAdvancementMode(hitPointAdvancementMode);
       await game.settings.set(MODULE_ID, 'advancementCaptureTimerThreshold', advancementCaptureTimerThreshold);
       await game.settings.set(MODULE_ID, 'enableCustomFeatSelector', enableCustomFeatSelector);
       await game.settings.set(MODULE_ID, 'characterCreationTabOrder', normalizedTabOrder);
@@ -298,8 +303,9 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
           margin-bottom: 0.25rem
           color: white
 
-          input[type="number"]
-            max-width: 120px
+          input[type="number"],
+          select
+            max-width: 240px
             padding: 0.25rem 0.5rem
             border: 1px solid #666
             border-radius: 3px

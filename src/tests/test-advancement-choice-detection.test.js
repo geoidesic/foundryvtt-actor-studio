@@ -638,7 +638,7 @@ describe('advancementChoiceDetection', () => {
       expect(advancementStepRequiresPlayerChoice(dialog)).toBe(true);
     });
 
-    it('requires a choice for HitPoints unless average is forced', () => {
+    it('requires a choice for HitPoints unless average or auto-roll is forced', () => {
       const dialog = createDialog({ type: 'HitPoints' });
       expect(advancementStepRequiresPlayerChoice(dialog)).toBe(true);
 
@@ -647,6 +647,18 @@ describe('advancementChoiceDetection', () => {
         return defaultValue;
       });
       expect(advancementStepRequiresPlayerChoice(dialog)).toBe(false);
+
+      safeGetSetting.mockImplementation((module, key, defaultValue) => {
+        if (key === 'hitPointAdvancementMode') return 'rollAuto';
+        return defaultValue;
+      });
+      expect(advancementStepRequiresPlayerChoice(dialog)).toBe(false);
+
+      safeGetSetting.mockImplementation((module, key, defaultValue) => {
+        if (key === 'hitPointAdvancementMode') return 'roll';
+        return defaultValue;
+      });
+      expect(advancementStepRequiresPlayerChoice(dialog)).toBe(true);
     });
 
     it('treats unknown types with interactive inputs as requiring a choice', () => {

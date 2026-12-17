@@ -8,6 +8,11 @@ import {
   markAdvancementChoiceControlsSeen
 } from '~/src/helpers/advancementChoiceDetection';
 import { shouldDelegateSpellItemChoice } from '~/src/helpers/advancementSpellDelegation';
+import {
+  getHitPointAdvancementMode,
+  HIT_POINT_ADVANCEMENT_MODES,
+  isHitPointAdvancementForced
+} from '~/src/helpers/hitPointAdvancementMode';
 import {  dropItemRegistry, preAdvancementSelections, race, background, characterClass, characterSubClass, newLevelValueForExistingClass } from '~/src/stores/index.js';
 import FeatSelector from '~/src/components/molecules/dnd5e/Feats/FeatSelector.svelte';
 
@@ -28,7 +33,7 @@ const FORCE_TAKE_AVERAGE_CHECKBOX_ARIA_LABEL_PATTERNS = [
   /hit\s*points?/i
 ];
 
-const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
+const HIT_POINT_ADVANCEMENT_SELECTOR_CONFIG = {
   default: {
     checkboxSelectors: [
       'dnd5e-checkbox.average-checkbox',
@@ -53,6 +58,12 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
       'input[type="radio"][name*="hp"][value="average"]',
       'input[type="radio"][name*="hit"][value="average"]'
     ],
+    rollRadioSelectors: [
+      'input[type="radio"][value="roll"]',
+      'input[type="radio"][data-value="roll"]',
+      'input[type="radio"][name*="hp"][value="roll"]',
+      'input[type="radio"][name*="hit"][value="roll"]'
+    ],
     selectSelectors: [
       'select[name*="hp"]',
       'select[name*="hit"]',
@@ -64,8 +75,10 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
       'button[value="average"]',
       'button[data-value="average"]'
     ],
-    selectValues: ['average', 'avg']
+    selectValues: ['average', 'avg'],
+    rollSelectValues: ['roll', 'rolled']
   },
+  // Foundry v12 / dnd5e 3.3.x
   3: {
     checkboxSelectors: [
       'div.rolls input[type="checkbox"].averageCheckbox'
@@ -77,18 +90,22 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
       'button.rollButton'
     ],
     radioSelectors: [],
+    rollRadioSelectors: [],
     selectSelectors: [],
     buttonSelectors: [],
-    selectValues: []
+    selectValues: [],
+    rollSelectValues: []
   },
   4: {
     checkboxSelectors: [],
     rollInputSelectors: [],
     rollButtonSelectors: [],
     radioSelectors: [],
+    rollRadioSelectors: [],
     selectSelectors: [],
     buttonSelectors: [],
-    selectValues: []
+    selectValues: [],
+    rollSelectValues: []
   },
   5: {
     checkboxSelectors: [],
@@ -100,11 +117,13 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
       'button.roll-button dice-button'
     ],
     radioSelectors: [],
+    rollRadioSelectors: [],
     selectSelectors: [],
     buttonSelectors: [],
-    selectValues: []
+    selectValues: [],
+    rollSelectValues: []
   },
-  // dnd5e 6.0.x (Foundry v14) — same control family as 5.x plus rollHitPoints.
+  // Foundry v14 / dnd5e 6.0.x — same control family as 5.x plus rollHitPoints.
   6: {
     checkboxSelectors: [
       'dnd5e-checkbox[name="useAverage"]',
@@ -118,9 +137,11 @@ const FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG = {
       'button.roll-button.dice-button'
     ],
     radioSelectors: [],
+    rollRadioSelectors: [],
     selectSelectors: [],
     buttonSelectors: [],
-    selectValues: []
+    selectValues: [],
+    rollSelectValues: []
   }
 };
 
@@ -258,19 +279,21 @@ const getSystemMajorVersion = () => {
   return Number.isFinite(version) ? Math.floor(version) : 0;
 };
 
-const getForceTakeAverageSelectorConfig = () => {
+const getHitPointAdvancementSelectorConfig = () => {
   const majorVersion = getSystemMajorVersion();
-  const baseConfig = FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG.default;
-  const versionConfig = FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[majorVersion] ?? {};
+  const baseConfig = HIT_POINT_ADVANCEMENT_SELECTOR_CONFIG.default;
+  const versionConfig = HIT_POINT_ADVANCEMENT_SELECTOR_CONFIG[majorVersion] ?? {};
 
   return {
     checkboxSelectors: [...(baseConfig.checkboxSelectors ?? []), ...(versionConfig.checkboxSelectors ?? [])],
     rollInputSelectors: [...(baseConfig.rollInputSelectors ?? []), ...(versionConfig.rollInputSelectors ?? [])],
     rollButtonSelectors: [...(baseConfig.rollButtonSelectors ?? []), ...(versionConfig.rollButtonSelectors ?? [])],
     radioSelectors: [...(baseConfig.radioSelectors ?? []), ...(versionConfig.radioSelectors ?? [])],
+    rollRadioSelectors: [...(baseConfig.rollRadioSelectors ?? []), ...(versionConfig.rollRadioSelectors ?? [])],
     selectSelectors: [...(baseConfig.selectSelectors ?? []), ...(versionConfig.selectSelectors ?? [])],
     buttonSelectors: [...(baseConfig.buttonSelectors ?? []), ...(versionConfig.buttonSelectors ?? [])],
-    selectValues: [...(baseConfig.selectValues ?? []), ...(versionConfig.selectValues ?? [])]
+    selectValues: [...(baseConfig.selectValues ?? []), ...(versionConfig.selectValues ?? [])],
+    rollSelectValues: [...(baseConfig.rollSelectValues ?? []), ...(versionConfig.rollSelectValues ?? [])]
   };
 };
 
@@ -285,10 +308,11 @@ const findForceTakeAverageCheckboxesByAriaLabel = (element) => {
   });
 };
 
-const hasForceTakeAverageTargets = (element, selectorConfig) => {
+const hasHitPointAdvancementTargets = (element, selectorConfig) => {
   const selectors = [
     ...(selectorConfig.checkboxSelectors ?? []),
     ...(selectorConfig.radioSelectors ?? []),
+    ...(selectorConfig.rollRadioSelectors ?? []),
     ...(selectorConfig.selectSelectors ?? []),
     ...(selectorConfig.buttonSelectors ?? []),
     ...(selectorConfig.rollInputSelectors ?? []),
@@ -391,34 +415,81 @@ const ensureForcedAverageOverlay = (checkboxElement) => {
   host.append(overlay);
 };
 
-const applyForceTakeAverageSelection = (element, selectorConfig) => {
+const createHitPointLockControl = () => (controlElement, { disable = true } = {}) => {
+  if (disable) {
+    controlElement.prop('disabled', true);
+    controlElement.attr('disabled', 'disabled');
+  } else {
+    controlElement.prop('disabled', false);
+    if (typeof controlElement.removeAttr === 'function') {
+      controlElement.removeAttr('disabled');
+    }
+  }
+  controlElement.attr('aria-disabled', 'true');
+  controlElement.attr('data-gas-force-locked', 'true');
+
+  const rawControl = controlElement[0];
+  if (rawControl instanceof HTMLElement) {
+    rawControl.disabled = disable;
+    if (!disable && typeof rawControl.removeAttribute === 'function') {
+      rawControl.removeAttribute('disabled');
+    }
+  }
+
+  ensureForcedAverageOverlay(controlElement);
+};
+
+const setAverageCheckboxState = (checkboxElement, shouldCheck) => {
+  const nestedCheckbox = checkboxElement.find('input[type="checkbox"]').first();
+  const rawCheckbox = checkboxElement[0];
+  const isChecked = checkboxElement.is(':checked')
+    || Boolean(rawCheckbox?.checked)
+    || rawCheckbox?.checked === 'true'
+    || (nestedCheckbox.length ? nestedCheckbox.is(':checked') : false);
+
+  if (isChecked === shouldCheck) {
+    return false;
+  }
+
+  if (nestedCheckbox.length) {
+    nestedCheckbox.prop('checked', shouldCheck);
+    nestedCheckbox.trigger('input');
+    nestedCheckbox.trigger('change');
+  }
+
+  checkboxElement.prop('checked', shouldCheck);
+  if (rawCheckbox && 'checked' in rawCheckbox) {
+    rawCheckbox.checked = shouldCheck;
+  }
+
+  if (shouldCheck) {
+    checkboxElement.attr('checked', 'checked');
+    checkboxElement.attr('aria-checked', 'true');
+    if (rawCheckbox && typeof rawCheckbox.setAttribute === 'function') {
+      rawCheckbox.setAttribute('checked', 'checked');
+      rawCheckbox.setAttribute('aria-checked', 'true');
+    }
+  } else {
+    if (typeof checkboxElement.removeAttr === 'function') {
+      checkboxElement.removeAttr('checked');
+    }
+    checkboxElement.attr('aria-checked', 'false');
+    if (rawCheckbox && typeof rawCheckbox.removeAttribute === 'function') {
+      rawCheckbox.removeAttribute('checked');
+      rawCheckbox.setAttribute('aria-checked', 'false');
+    }
+  }
+
+  checkboxElement.trigger('input');
+  checkboxElement.trigger('change');
+  return true;
+};
+
+const applyAverageHitPointSelection = (element, selectorConfig) => {
   let didApply = false;
   let foundTarget = false;
   let foundSelectionTarget = false;
-
-  const lockControl = (controlElement, { disable = true } = {}) => {
-    if (disable) {
-      controlElement.prop('disabled', true);
-      controlElement.attr('disabled', 'disabled');
-    } else {
-      controlElement.prop('disabled', false);
-      if (typeof controlElement.removeAttr === 'function') {
-        controlElement.removeAttr('disabled');
-      }
-    }
-    controlElement.attr('aria-disabled', 'true');
-    controlElement.attr('data-gas-force-locked', 'true');
-
-    const rawControl = controlElement[0];
-    if (rawControl instanceof HTMLElement) {
-      rawControl.disabled = disable;
-      if (!disable && typeof rawControl.removeAttribute === 'function') {
-        rawControl.removeAttribute('disabled');
-      }
-    }
-
-    ensureForcedAverageOverlay(controlElement);
-  };
+  const lockControl = createHitPointLockControl();
 
   const checkboxCollections = [
     ...(selectorConfig.checkboxSelectors ?? []).map((selector) => element.find(selector)),
@@ -433,36 +504,7 @@ const applyForceTakeAverageSelection = (element, selectorConfig) => {
 
     checkboxes.each((_, checkbox) => {
       const checkboxElement = $(checkbox);
-      const nestedCheckbox = checkboxElement.find('input[type="checkbox"]').first();
-      const rawCheckbox = checkboxElement[0];
-      const isChecked = checkboxElement.is(':checked')
-        || Boolean(rawCheckbox?.checked)
-        || rawCheckbox?.checked === 'true'
-        || (nestedCheckbox.length ? nestedCheckbox.is(':checked') : false);
-
-      if (!isChecked) {
-        if (nestedCheckbox.length) {
-          nestedCheckbox.prop('checked', true);
-          nestedCheckbox.trigger('input');
-          nestedCheckbox.trigger('change');
-        }
-
-        checkboxElement.prop('checked', true);
-        if (rawCheckbox && 'checked' in rawCheckbox) {
-          rawCheckbox.checked = true;
-        }
-        if (rawCheckbox && typeof rawCheckbox.setAttribute === 'function') {
-          rawCheckbox.setAttribute('checked', 'true');
-        }
-        checkboxElement.attr('checked', 'checked');
-        checkboxElement.attr('aria-checked', 'true');
-        if (rawCheckbox && typeof rawCheckbox.setAttribute === 'function') {
-          rawCheckbox.setAttribute('checked', 'checked');
-          rawCheckbox.setAttribute('aria-checked', 'true');
-        }
-
-        checkboxElement.trigger('input');
-        checkboxElement.trigger('change');
+      if (setAverageCheckboxState(checkboxElement, true)) {
         didApply = true;
       }
 
@@ -553,8 +595,151 @@ const applyForceTakeAverageSelection = (element, selectorConfig) => {
   return { didApply, foundTarget, foundSelectionTarget };
 };
 
-const forceTakeAverageHitPoints = (element, currentProcess) => {
-  if (!safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false)) {
+const applyRollHitPointSelection = (element, selectorConfig, { autoRoll = false } = {}) => {
+  let didApply = false;
+  let foundTarget = false;
+  let foundSelectionTarget = false;
+  const lockControl = createHitPointLockControl();
+
+  const checkboxCollections = [
+    ...(selectorConfig.checkboxSelectors ?? []).map((selector) => element.find(selector)),
+    findForceTakeAverageCheckboxesByAriaLabel(element)
+  ];
+
+  for (const checkboxes of checkboxCollections) {
+    if (checkboxes.length) {
+      foundTarget = true;
+      foundSelectionTarget = true;
+    }
+
+    checkboxes.each((_, checkbox) => {
+      const checkboxElement = $(checkbox);
+      if (setAverageCheckboxState(checkboxElement, false)) {
+        didApply = true;
+      }
+
+      // Lock average controls so the player cannot switch back.
+      lockControl(checkboxElement, { disable: false });
+
+      const nestedInputs = checkboxElement.find('input[type="checkbox"]');
+      if (nestedInputs.length) {
+        nestedInputs.each((__, nestedInput) => {
+          lockControl($(nestedInput), { disable: false });
+        });
+      }
+    });
+  }
+
+  for (const selector of selectorConfig.radioSelectors) {
+    const radios = element.find(selector);
+    if (radios.length) {
+      foundTarget = true;
+    }
+
+    radios.each((_, radio) => {
+      if (radio.checked) {
+        radio.checked = false;
+        $(radio).trigger('change');
+        didApply = true;
+      }
+      lockControl($(radio), { disable: false });
+    });
+  }
+
+  for (const selector of selectorConfig.rollRadioSelectors ?? []) {
+    const radios = element.find(selector);
+    if (radios.length) {
+      foundTarget = true;
+      foundSelectionTarget = true;
+    }
+
+    radios.each((_, radio) => {
+      if (!radio.checked) {
+        radio.checked = true;
+        $(radio).trigger('change');
+        $(radio).trigger('click');
+        didApply = true;
+      }
+    });
+  }
+
+  for (const selector of selectorConfig.selectSelectors) {
+    const selects = element.find(selector);
+    if (selects.length) {
+      foundTarget = true;
+      foundSelectionTarget = true;
+    }
+
+    selects.each((_, selectElement) => {
+      const options = Array.from(selectElement.options ?? []);
+      const rollValues = selectorConfig.rollSelectValues ?? [];
+      const targetValue = options.find((option) => rollValues.includes(option.value))?.value;
+      if (targetValue && selectElement.value !== targetValue) {
+        selectElement.value = targetValue;
+        $(selectElement).trigger('change');
+        didApply = true;
+      }
+
+      lockControl($(selectElement), { disable: false });
+    });
+  }
+
+  for (const selector of selectorConfig.buttonSelectors) {
+    const buttons = element.find(selector);
+    if (buttons.length) {
+      foundTarget = true;
+    }
+
+    buttons.each((_, button) => {
+      lockControl($(button), { disable: false });
+    });
+  }
+
+  if (autoRoll) {
+    for (const selector of selectorConfig.rollButtonSelectors) {
+      const button = element.find(selector).first();
+      if (button.length) {
+        foundTarget = true;
+        foundSelectionTarget = true;
+        button.trigger('click');
+        didApply = true;
+        break;
+      }
+    }
+  } else {
+    for (const selector of selectorConfig.rollButtonSelectors) {
+      if (element.find(selector).length) {
+        foundTarget = true;
+        foundSelectionTarget = true;
+      }
+    }
+  }
+
+  for (const selector of selectorConfig.rollInputSelectors) {
+    if (element.find(selector).length) {
+      foundTarget = true;
+    }
+  }
+
+  return { didApply, foundTarget, foundSelectionTarget };
+};
+
+const applyHitPointModeSelection = (element, selectorConfig, mode) => {
+  if (mode === HIT_POINT_ADVANCEMENT_MODES.AVERAGE) {
+    return applyAverageHitPointSelection(element, selectorConfig);
+  }
+  if (mode === HIT_POINT_ADVANCEMENT_MODES.ROLL) {
+    return applyRollHitPointSelection(element, selectorConfig, { autoRoll: false });
+  }
+  if (mode === HIT_POINT_ADVANCEMENT_MODES.ROLL_AUTO) {
+    return applyRollHitPointSelection(element, selectorConfig, { autoRoll: true });
+  }
+  return { didApply: false, foundTarget: false, foundSelectionTarget: false };
+};
+
+const applyHitPointAdvancementMode = (element, currentProcess) => {
+  const mode = getHitPointAdvancementMode();
+  if (mode === HIT_POINT_ADVANCEMENT_MODES.ALLOW) {
     return;
   }
 
@@ -562,19 +747,19 @@ const forceTakeAverageHitPoints = (element, currentProcess) => {
     return;
   }
 
-  const selectorConfig = getForceTakeAverageSelectorConfig();
+  const selectorConfig = getHitPointAdvancementSelectorConfig();
   const isHpAdvancement = isHitPointAdvancement(currentProcess, element);
-  const hasTargetControls = hasForceTakeAverageTargets(element, selectorConfig);
+  const hasTargetControls = hasHitPointAdvancementTargets(element, selectorConfig);
 
   if (!isHpAdvancement && !hasTargetControls) {
     return;
   }
 
   if (!isHpAdvancement && hasTargetControls) {
-    window.GAS.log.d('[forceTakeAverageHitPoints] proceeding via control-detection fallback');
+    window.GAS.log.d('[hitPointAdvancementMode] proceeding via control-detection fallback', { mode });
   }
 
-  const initialResult = applyForceTakeAverageSelection(element, selectorConfig);
+  const initialResult = applyHitPointModeSelection(element, selectorConfig, mode);
   const rootElement = element[0];
 
   if (!initialResult.didApply && !initialResult.foundTarget && rootElement) {
@@ -604,9 +789,10 @@ const forceTakeAverageHitPoints = (element, currentProcess) => {
 
     const attemptApply = (reason = 'retry') => {
       attempts += 1;
-      const result = applyForceTakeAverageSelection(element, selectorConfig);
+      const result = applyHitPointModeSelection(element, selectorConfig, mode);
       if (result.didApply || result.foundTarget || attempts >= maxAttempts) {
-        window.GAS.log.d('[forceTakeAverageHitPoints] processed (delayed)', {
+        window.GAS.log.d('[hitPointAdvancementMode] processed (delayed)', {
+          mode,
           didApply: result.didApply,
           foundTarget: result.foundTarget,
           attempts,
@@ -628,16 +814,18 @@ const forceTakeAverageHitPoints = (element, currentProcess) => {
     rootElement.gasForceAverageRetryTimer = setTimeout(() => attemptApply('initial-timer'), 50);
   }
 
-  window.GAS.log.d('[forceTakeAverageHitPoints] processed', {
+  const versionConfig = HIT_POINT_ADVANCEMENT_SELECTOR_CONFIG[getSystemMajorVersion()] ?? {};
+  window.GAS.log.d('[hitPointAdvancementMode] processed', {
+    mode,
     didApply: initialResult.didApply,
     foundTarget: initialResult.foundTarget,
     majorVersion: getSystemMajorVersion(),
-    hasVersionSpecificSelectors: (FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[getSystemMajorVersion()]?.checkboxSelectors?.length ?? 0) > 0
-      || (FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[getSystemMajorVersion()]?.rollInputSelectors?.length ?? 0) > 0
-      || (FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[getSystemMajorVersion()]?.rollButtonSelectors?.length ?? 0) > 0
-      || (FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[getSystemMajorVersion()]?.radioSelectors?.length ?? 0) > 0
-      || (FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[getSystemMajorVersion()]?.selectSelectors?.length ?? 0) > 0
-      || (FORCE_TAKE_AVERAGE_HP_SELECTOR_CONFIG[getSystemMajorVersion()]?.buttonSelectors?.length ?? 0) > 0
+    hasVersionSpecificSelectors: (versionConfig.checkboxSelectors?.length ?? 0) > 0
+      || (versionConfig.rollInputSelectors?.length ?? 0) > 0
+      || (versionConfig.rollButtonSelectors?.length ?? 0) > 0
+      || (versionConfig.radioSelectors?.length ?? 0) > 0
+      || (versionConfig.selectSelectors?.length ?? 0) > 0
+      || (versionConfig.buttonSelectors?.length ?? 0) > 0
   });
 };
 
@@ -860,7 +1048,7 @@ const applyPlayerAdvancementSelectionGuardrails = (element, currentProcess) => {
 };
 
 const interceptForcedAverageClicks = (element) => {
-  if (!safeGetSetting(MODULE_ID, 'forceTakeAverageHitPoints', false)) {
+  if (!isHitPointAdvancementForced()) {
     return;
   }
 
@@ -1292,7 +1480,7 @@ export const captureAdvancement = (initial = false) => {
 
         interceptForcedAverageClicks(element);
 
-        forceTakeAverageHitPoints(element, currentProcess);
+        applyHitPointAdvancementMode(element, currentProcess);
         applyDelegatedSpellItemChoiceUi(element, currentProcess);
         markAdvancementChoiceControlsSeen(element, {
           advancementType: getAdvancementTypeFromElement(element),
@@ -1308,7 +1496,7 @@ export const captureAdvancement = (initial = false) => {
       scheduleAdvancementSubtitleNormalization(existingElement, currentProcess);
       watchAdvancementSubtitleLevel(existingElement, currentProcess);
       interceptForcedAverageClicks(existingElement);
-      forceTakeAverageHitPoints(existingElement, currentProcess);
+      applyHitPointAdvancementMode(existingElement, currentProcess);
       applyDelegatedSpellItemChoiceUi(existingElement, currentProcess);
       markAdvancementChoiceControlsSeen(existingElement, {
         advancementType: getAdvancementTypeFromElement(existingElement),

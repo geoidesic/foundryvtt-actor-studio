@@ -292,6 +292,7 @@ export function registerTidy5eSheetTests(context) {
 
       await game.settings.set(MODULE_ID, 'enableLevelUp', true);
       await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+      await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
       await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
     });
 
@@ -459,6 +460,7 @@ export function registerTidy5eSheetTests(context) {
       }
 
       await game.settings.set(MODULE_ID, 'milestoneLeveling', true);
+      await game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average');
       await game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true);
       await game.settings.set(MODULE_ID, 'enableEquipmentSelection', false);
       await game.settings.set(MODULE_ID, 'enableEquipmentPurchase', false);

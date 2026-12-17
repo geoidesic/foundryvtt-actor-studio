@@ -50,6 +50,22 @@ export function registerProgressionSettings() {
     default: false
   });
 
+  game.settings.register(MODULE_ID, 'hitPointAdvancementMode', {
+    name: game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Name'),
+    hint: game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Hint'),
+    scope: 'world',
+    config: false,
+    type: String,
+    choices: {
+      allow: game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.allow'),
+      average: game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.average'),
+      roll: game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.roll'),
+      rollAuto: game.i18n.localize('GAS.Setting.hitPointAdvancementMode.Choices.rollAuto')
+    },
+    default: 'allow'
+  });
+
+  // Legacy boolean kept for worlds/tests that still set it; getter maps true → average.
   game.settings.register(MODULE_ID, 'forceTakeAverageHitPoints', {
     name: game.i18n.localize('GAS.Setting.forceTakeAverageHitPoints.Name'),
     hint: game.i18n.localize('GAS.Setting.forceTakeAverageHitPoints.Hint'),

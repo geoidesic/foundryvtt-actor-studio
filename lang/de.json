@@ -195,9 +195,19 @@
         "Name": "Weiterentwicklungs-Tab deaktivieren",
         "Hint": "Verhindert, dass Weiterentwicklungen im Weiterentwicklungs-Tab erfasst werden. Stattdessen erscheinen sie als Standardsystem – also in einem Dialogfenster. (Hinweis: Dies ist nur für Debugging-Zwecke gedacht – Actor Studio ist deaktiviert kaum sinnvoll.)"
       },
+      "hitPointAdvancementMode": {
+        "Name": "Trefferpunkte-Weiterentwicklung",
+        "Hint": "Steuert Trefferpunkte beim Stufenaufstieg. Auswahl erlauben lässt den Spieler wählen. Durchschnitt erzwingen wählt und sperrt den Durchschnitt. Wurf erzwingen sperrt den Durchschnitt, sodass gewürfelt werden muss. Wurf erzwingen (Auto) klickt zusätzlich automatisch auf Würfeln.",
+        "Choices": {
+          "allow": "Auswahl erlauben",
+          "average": "Durchschnitt erzwingen",
+          "roll": "Wurf erzwingen",
+          "rollAuto": "Wurf erzwingen (Auto)"
+        }
+      },
       "forceTakeAverageHitPoints": {
         "Name": "Durchschnittliche Trefferpunkte erzwingen",
-        "Hint": "Wenn aktiviert, erzwingt Actor Studio beim Stufenaufstieg der Trefferpunkte die Option „Durchschnitt nehmen“."
+        "Hint": "Veraltete Einstellung. Bevorzuge Trefferpunkte-Weiterentwicklung. Wenn aktiviert und die neue Einstellung „Auswahl erlauben“ ist, erzwingt Actor Studio den Durchschnitt."
       },
       "autoSkipNonChoiceAdvancements": {
         "Name": "Auswahlfreie Weiterentwicklungen überspringen",

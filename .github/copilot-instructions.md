@@ -174,7 +174,8 @@ These rules apply to Quench tests in `src/hooks/tests/character-permutation-test
 - Quench tests are not plain Vitest unit tests. Treat them as DOM + sheet lifecycle integration flows running in Foundry.
 - For class progression tests, always set both:
   - `game.settings.set(MODULE_ID, 'milestoneLeveling', true)`
-  - `game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true)`
+  - `game.settings.set(MODULE_ID, 'hitPointAdvancementMode', 'average')`
+  - `game.settings.set(MODULE_ID, 'forceTakeAverageHitPoints', true)` (legacy sync)
 
 ### Proven Failure Modes and Fixes (Cleric/Fighter)
 
