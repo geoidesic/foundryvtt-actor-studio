@@ -67,97 +67,54 @@ const reinstallDependenciesForBranch = (branchName) => {
 
 const gitOut = (cmd) => execSync(cmd, { encoding: 'utf8' }).toString().trim();
 
-const pathExistsInRef = (ref, filePath) => {
-    try {
-        execSync(`git cat-file -e ${ref}:${filePath}`, { stdio: 'pipe' });
-        return true;
-    } catch {
-        return false;
-    }
-};
-
-const mainDeletedPath = (filePath) => {
-    try {
-        const out = execSync(`git log main --diff-filter=D --summary -- ${JSON.stringify(filePath)}`, {
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'pipe'],
-        }).toString().trim();
-        return Boolean(out);
-    } catch {
-        return false;
-    }
-};
-
-/**
- * Tip-tree non-dep drift between main and aura (excludes package.json / bun.lock).
- * @returns {{ status: string, file: string }[]}
- */
-const listAuraNonDepTipDrift = () => {
+const listChangedFilesSince = (fromRef, toRef) => {
     const raw = gitOut(
-        "git diff --name-status main aura -- . ':(exclude)package.json' ':(exclude)bun.lock'"
+        `git diff --name-only ${fromRef} ${toRef} -- . ":(exclude)package.json" ":(exclude)bun.lock"`
     );
-    if (!raw) return [];
-    return raw.split('\n').filter(Boolean).map((line) => {
-        const tab = line.indexOf('\t');
-        return { status: line.slice(0, tab).trim(), file: line.slice(tab + 1).trim() };
-    });
+    return raw ? raw.split('\n').filter(Boolean) : [];
 };
 
 /**
- * Promote aura tip non-dep changes onto main.
- * - Modified on both: take aura's version
- * - Only on aura: take it unless main intentionally deleted it (stale merge residue)
- * - Only on main: ignore (aura rebuild will restore)
+ * Paths changed on aura since merge-base that main did not also change.
+ * Those are the only safe auto-promotions (aura-unique work).
+ */
+const classifyAuraNonDepDrift = () => {
+    const mergeBase = gitOut('git merge-base main aura');
+    const onAura = listChangedFilesSince(mergeBase, 'aura');
+    const onMain = new Set(listChangedFilesSince(mergeBase, 'main'));
+    return {
+        mergeBase,
+        onlyAura: onAura.filter((file) => !onMain.has(file)),
+        both: onAura.filter((file) => onMain.has(file)),
+        onlyMain: listChangedFilesSince(mergeBase, 'main').filter((file) => !onAura.includes(file)),
+    };
+};
+
+/**
+ * Promote aura-unique non-dep changes onto main (since merge-base).
+ * Divergent edits on both sides fail closed.
  */
 const promoteAuraNonDepCommitsOntoMain = ({ dryRun = false } = {}) => {
-    const drift = listAuraNonDepTipDrift();
-    if (!drift.length) {
-        console.log('✅ No non-dependency tip drift between main and aura');
-        return;
-    }
+    const { mergeBase, onlyAura, both } = classifyAuraNonDepDrift();
+    console.log(`🔎 merge-base main/aura: ${mergeBase.slice(0, 8)}`);
 
-    console.log(`📥 Non-dependency tip drift (main → aura):`);
-    for (const { status, file } of drift) {
-        console.log(`   ${status}\t${file}`);
-    }
-
-    const toCheckout = [];
-    const skipped = [];
-    for (const { status, file } of drift) {
-        if (status.startsWith('M')) {
-            toCheckout.push(file);
-            continue;
-        }
-        if (status.startsWith('A')) {
-            // Present on aura, absent on main
-            if (mainDeletedPath(file)) {
-                skipped.push(`${file} (deleted on main — will drop on aura rebuild)`);
-            } else {
-                toCheckout.push(file);
-            }
-            continue;
-        }
-        if (status.startsWith('D')) {
-            skipped.push(`${file} (missing on aura — main keeps it; rebuild restores)`);
-            continue;
-        }
-        console.error(`❌ Unhandled diff status ${status} for ${file}`);
+    if (both.length) {
+        console.error('❌ Non-dependency paths diverged on both main and aura since merge-base:');
+        for (const file of both) console.error(`   ${file}`);
+        console.error('Resolve manually onto main, then re-run.');
         process.exit(1);
     }
 
-    if (skipped.length) {
-        console.log('⏭️  Skipping:');
-        for (const line of skipped) console.log(`   ${line}`);
-    }
-
-    if (!toCheckout.length) {
-        console.log('✅ Nothing to promote onto main');
+    if (!onlyAura.length) {
+        console.log('✅ No aura-unique non-dependency changes to promote');
         return;
     }
 
+    console.log(`📥 Promoting ${onlyAura.length} aura-unique path(s) onto main:`);
+    for (const file of onlyAura) console.log(`   ${file}`);
+
     if (dryRun) {
-        console.log('🔍 Would promote onto main:');
-        for (const file of toCheckout) console.log(`   ${file}`);
+        console.log('🔍 Would checkout those paths from aura onto main and commit');
         return;
     }
 
@@ -165,19 +122,19 @@ const promoteAuraNonDepCommitsOntoMain = ({ dryRun = false } = {}) => {
         execSync('git checkout main', { stdio: 'inherit' });
     }
 
-    for (const file of toCheckout) {
+    for (const file of onlyAura) {
         console.log(`🍒 Promoting ${file} from aura → main`);
         execSync(`git checkout aura -- ${JSON.stringify(file)}`, { stdio: 'inherit' });
     }
 
     const dirty = gitOut('git status --porcelain');
     if (dirty) {
-        execSync(`git add ${toCheckout.map((f) => JSON.stringify(f)).join(' ')}`, { stdio: 'inherit' });
+        execSync(`git add -- ${onlyAura.map((f) => JSON.stringify(f)).join(' ')}`, { stdio: 'inherit' });
         const msgPath = path.join(os.tmpdir(), `gas-aura-promote-${process.pid}.txt`);
         fs.writeFileSync(
             msgPath,
-            'chore: promote aura non-dependency changes onto main\n\n'
-            + 'Caught tip drift before release so aura can hard-reset onto main.\n'
+            'chore: promote aura-unique changes onto main\n\n'
+            + 'Caught aura-only non-dependency work before release so aura can hard-reset onto main.\n'
         );
         execSync(`git commit -F ${JSON.stringify(msgPath)}`, { stdio: 'inherit' });
         try {
@@ -198,32 +155,25 @@ const rebuildAuraFromMain = ({ dryRun = false } = {}) => {
         : '🔄 Rebuilding aura from main (hard reset + dependency pin commit)...');
 
     if (dryRun) {
-        const drift = listAuraNonDepTipDrift().filter(({ status, file }) => {
-            if (status.startsWith('A') && mainDeletedPath(file)) return false;
-            if (status.startsWith('D')) return false;
-            return true;
-        });
-        if (drift.length) {
-            console.log('🔍 Blocked until this non-dep tip drift is promoted onto main:');
-            for (const { status, file } of drift) console.log(`   ${status}\t${file}`);
+        const { onlyAura, both } = classifyAuraNonDepDrift();
+        if (both.length) {
+            console.log('🔍 Blocked: divergent non-dep edits on both branches:');
+            for (const file of both) console.log(`   ${file}`);
+        }
+        if (onlyAura.length) {
+            console.log('🔍 Would promote aura-unique paths first:');
+            for (const file of onlyAura) console.log(`   ${file}`);
         }
         const depDiff = gitOut('git diff --stat main aura -- package.json bun.lock');
         console.log(depDiff ? `🔍 Dep overlay:\n${depDiff}` : '🔍 No package.json/bun.lock diff (aura tip would equal main)');
         return;
     }
 
-    // After promote, only stale "aura-only" residue (e.g. main deletions) may remain.
-    const blocking = listAuraNonDepTipDrift().filter(({ status, file }) => {
-        if (status.startsWith('A') && mainDeletedPath(file)) return false;
-        if (status.startsWith('D')) return false;
-        return true;
-    });
-    if (blocking.length) {
-        console.error('❌ Cannot rebuild aura: non-dependency tip drift still vs main:');
-        for (const { status, file } of blocking) {
-            console.error(`   ${status}\t${file}`);
-        }
-        console.error('Promote those paths onto main first, then re-run.');
+    const { onlyAura, both } = classifyAuraNonDepDrift();
+    if (both.length || onlyAura.length) {
+        console.error('❌ Cannot rebuild aura: non-dependency aura changes are not fully on main yet:');
+        for (const file of [...both, ...onlyAura]) console.error(`   ${file}`);
+        console.error('Promote/fix those first, then re-run.');
         process.exit(1);
     }
 
