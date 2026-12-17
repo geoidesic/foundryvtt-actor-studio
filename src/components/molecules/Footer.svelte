@@ -710,12 +710,12 @@
 <template lang="pug">
 .footer-container
   +if("FOOTER_TABS.includes($activeTab)")
-    .flexrow.gap-10.pr-md.mt-sm
+    .footer-main.flexrow.gap-10.pr-md.mt-sm
       //- Character name section (not available in level-up tab)
       +if("CHARACTER_CREATION_TABS.includes($activeTab) && $activeTab !== 'level-up'")
-        .flex2
+        .footer-name.flex2
           .flexcol
-            .flexrow.gap-10
+            .footer-name-row.flexrow.gap-10
               .flex0.right.mt-xs.no-wrap.ml-md
                 label.character-name-label(
                   on:click="{randomize}" 
@@ -737,7 +737,7 @@
                       img(src="modules/foundryvtt-actor-studio/assets/ChatGPT_logo.svg" alt="Generate name via ChatGPT" style="height: 100%; max-height: 30px; border: none; width: auto;")
       
       //- Progress and buttons section
-      .flex1
+      .footer-actions.flex1
         +if("$isLevelUp && $activeTab === 'level-up'")
           .progress-container
             ProgressBar(progress="{levelUpProgress}")
@@ -904,6 +904,45 @@
   gap: 10px
   justify-content: space-between
   align-items: center
+
+.footer-main
+  width: 100%
+
+.footer-name,
+.footer-actions
+  min-width: 0
+
+.footer-actions
+  .progress-container
+    width: 100%
+
+@media (max-width: 768px)
+  .footer-main.flexrow
+    flex-direction: column
+    flex-wrap: nowrap
+    align-items: stretch
+    gap: 0.75rem
+
+  .footer-name,
+  .footer-actions
+    flex: 1 1 auto
+    width: 100%
+    max-width: 100%
+
+  .footer-name-row.flexrow
+    flex-direction: column
+    flex-wrap: nowrap
+    align-items: stretch
+    gap: 0.35rem
+
+    .flex0
+      margin-left: 0
+      text-align: left
+
+  .character-name-label
+    line-height: 1.2rem
+    margin-bottom: 0.25rem
+
 label
   margin: 10px 0 0 0
 .spin
