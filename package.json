@@ -35,7 +35,7 @@
         "finity": "^0.5.4",
         "postcss": "^8.5.6",
         "postcss-preset-env": "^10.2.4",
-        "sass": "^1.89.2",
+        "sass": "^1.109.0",
         "svelte": "^4.2.16",
         "svelte-floating-ui": "^1.5.8",
         "svelte-select": "^5.8.3"
