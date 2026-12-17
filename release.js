@@ -47,6 +47,9 @@ const versionType = args.find((arg, index) => {
 });
 const isTestRelease = isDraft || isPreRelease;
 
+/** Paths that may differ on aura (Foundry 12 / older toolchain pins). Everything else must match main. */
+const AURA_DEP_PATHS = ['package.json', 'bun.lock'];
+
 const reinstallDependenciesForBranch = (branchName) => {
     const nodeModulesPath = path.join(__dirname, 'node_modules');
     console.log(`🧹 ${branchName}: removing node_modules to ensure clean dependencies...`);
@@ -60,6 +63,227 @@ const reinstallDependenciesForBranch = (branchName) => {
     }
     console.log(`📦 ${branchName}: running bun install...`);
     execSync('bun install', { stdio: 'inherit' });
+};
+
+const gitOut = (cmd) => execSync(cmd, { encoding: 'utf8' }).toString().trim();
+
+const pathExistsInRef = (ref, filePath) => {
+    try {
+        execSync(`git cat-file -e ${ref}:${filePath}`, { stdio: 'pipe' });
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const mainDeletedPath = (filePath) => {
+    try {
+        const out = execSync(`git log main --diff-filter=D --summary -- ${JSON.stringify(filePath)}`, {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        }).toString().trim();
+        return Boolean(out);
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Tip-tree non-dep drift between main and aura (excludes package.json / bun.lock).
+ * @returns {{ status: string, file: string }[]}
+ */
+const listAuraNonDepTipDrift = () => {
+    const raw = gitOut(
+        "git diff --name-status main aura -- . ':(exclude)package.json' ':(exclude)bun.lock'"
+    );
+    if (!raw) return [];
+    return raw.split('\n').filter(Boolean).map((line) => {
+        const tab = line.indexOf('\t');
+        return { status: line.slice(0, tab).trim(), file: line.slice(tab + 1).trim() };
+    });
+};
+
+/**
+ * Promote aura tip non-dep changes onto main.
+ * - Modified on both: take aura's version
+ * - Only on aura: take it unless main intentionally deleted it (stale merge residue)
+ * - Only on main: ignore (aura rebuild will restore)
+ */
+const promoteAuraNonDepCommitsOntoMain = ({ dryRun = false } = {}) => {
+    const drift = listAuraNonDepTipDrift();
+    if (!drift.length) {
+        console.log('✅ No non-dependency tip drift between main and aura');
+        return;
+    }
+
+    console.log(`📥 Non-dependency tip drift (main → aura):`);
+    for (const { status, file } of drift) {
+        console.log(`   ${status}\t${file}`);
+    }
+
+    const toCheckout = [];
+    const skipped = [];
+    for (const { status, file } of drift) {
+        if (status.startsWith('M')) {
+            toCheckout.push(file);
+            continue;
+        }
+        if (status.startsWith('A')) {
+            // Present on aura, absent on main
+            if (mainDeletedPath(file)) {
+                skipped.push(`${file} (deleted on main — will drop on aura rebuild)`);
+            } else {
+                toCheckout.push(file);
+            }
+            continue;
+        }
+        if (status.startsWith('D')) {
+            skipped.push(`${file} (missing on aura — main keeps it; rebuild restores)`);
+            continue;
+        }
+        console.error(`❌ Unhandled diff status ${status} for ${file}`);
+        process.exit(1);
+    }
+
+    if (skipped.length) {
+        console.log('⏭️  Skipping:');
+        for (const line of skipped) console.log(`   ${line}`);
+    }
+
+    if (!toCheckout.length) {
+        console.log('✅ Nothing to promote onto main');
+        return;
+    }
+
+    if (dryRun) {
+        console.log('🔍 Would promote onto main:');
+        for (const file of toCheckout) console.log(`   ${file}`);
+        return;
+    }
+
+    if (gitOut('git branch --show-current') !== 'main') {
+        execSync('git checkout main', { stdio: 'inherit' });
+    }
+
+    for (const file of toCheckout) {
+        console.log(`🍒 Promoting ${file} from aura → main`);
+        execSync(`git checkout aura -- ${JSON.stringify(file)}`, { stdio: 'inherit' });
+    }
+
+    const dirty = gitOut('git status --porcelain');
+    if (dirty) {
+        execSync(`git add ${toCheckout.map((f) => JSON.stringify(f)).join(' ')}`, { stdio: 'inherit' });
+        const msgPath = path.join(os.tmpdir(), `gas-aura-promote-${process.pid}.txt`);
+        fs.writeFileSync(
+            msgPath,
+            'chore: promote aura non-dependency changes onto main\n\n'
+            + 'Caught tip drift before release so aura can hard-reset onto main.\n'
+        );
+        execSync(`git commit -F ${JSON.stringify(msgPath)}`, { stdio: 'inherit' });
+        try {
+            fs.unlinkSync(msgPath);
+        } catch {
+            // ignore
+        }
+    }
+};
+
+/**
+ * Rebuild aura as: hard reset to main + one commit restoring aura dep pins.
+ * Force-pushes aura. Leaves aura at most one commit ahead of main.
+ */
+const rebuildAuraFromMain = ({ dryRun = false } = {}) => {
+    console.log(dryRun
+        ? '🔍 Would rebuild aura from main (reset + dep-pin commit + force-push)'
+        : '🔄 Rebuilding aura from main (hard reset + dependency pin commit)...');
+
+    if (dryRun) {
+        const drift = listAuraNonDepTipDrift().filter(({ status, file }) => {
+            if (status.startsWith('A') && mainDeletedPath(file)) return false;
+            if (status.startsWith('D')) return false;
+            return true;
+        });
+        if (drift.length) {
+            console.log('🔍 Blocked until this non-dep tip drift is promoted onto main:');
+            for (const { status, file } of drift) console.log(`   ${status}\t${file}`);
+        }
+        const depDiff = gitOut('git diff --stat main aura -- package.json bun.lock');
+        console.log(depDiff ? `🔍 Dep overlay:\n${depDiff}` : '🔍 No package.json/bun.lock diff (aura tip would equal main)');
+        return;
+    }
+
+    // After promote, only stale "aura-only" residue (e.g. main deletions) may remain.
+    const blocking = listAuraNonDepTipDrift().filter(({ status, file }) => {
+        if (status.startsWith('A') && mainDeletedPath(file)) return false;
+        if (status.startsWith('D')) return false;
+        return true;
+    });
+    if (blocking.length) {
+        console.error('❌ Cannot rebuild aura: non-dependency tip drift still vs main:');
+        for (const { status, file } of blocking) {
+            console.error(`   ${status}\t${file}`);
+        }
+        console.error('Promote those paths onto main first, then re-run.');
+        process.exit(1);
+    }
+
+    execSync('git fetch origin main aura', { stdio: 'inherit' });
+
+    // Ensure local main (including any commits we just promoted) is on the remote
+    // before aura is reset onto it.
+    execSync('git checkout main', { stdio: 'inherit' });
+    execSync('git push origin main', { stdio: 'inherit' });
+
+    execSync('git checkout aura', { stdio: 'inherit' });
+    execSync('git reset --hard origin/aura', { stdio: 'inherit' });
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-aura-deps-'));
+    for (const file of AURA_DEP_PATHS) {
+        if (fs.existsSync(path.join(__dirname, file))) {
+            fs.copyFileSync(path.join(__dirname, file), path.join(tmpDir, file));
+        }
+    }
+
+    execSync('git reset --hard main', { stdio: 'inherit' });
+
+    const mainPkgPath = path.join(__dirname, 'package.json');
+    const mainVersion = JSON.parse(fs.readFileSync(mainPkgPath, 'utf8')).version;
+
+    for (const file of AURA_DEP_PATHS) {
+        const saved = path.join(tmpDir, file);
+        if (!fs.existsSync(saved)) continue;
+        fs.copyFileSync(saved, path.join(__dirname, file));
+    }
+
+    // Keep aura package.json version aligned with main; pins stay from the overlay.
+    if (fs.existsSync(path.join(tmpDir, 'package.json'))) {
+        const auraPkg = JSON.parse(fs.readFileSync(mainPkgPath, 'utf8'));
+        auraPkg.version = mainVersion;
+        fs.writeFileSync(mainPkgPath, `${JSON.stringify(auraPkg, null, 4)}\n`);
+    }
+
+    const dirty = gitOut('git status --porcelain');
+    if (dirty) {
+        execSync('git add package.json bun.lock', { stdio: 'inherit' });
+        const messagePath = path.join(tmpDir, 'COMMIT_MSG');
+        fs.writeFileSync(
+            messagePath,
+            'chore(aura): Foundry 12 dependency pins\n\n'
+            + 'Reset aura onto main and restore package.json / bun.lock pins so aura stays at most one commit ahead.\n'
+        );
+        execSync(`git commit -F ${JSON.stringify(messagePath)}`, { stdio: 'inherit' });
+    } else {
+        console.log('ℹ️  No dependency pin diff vs main — aura tip matches main');
+    }
+
+    execSync('git push --force-with-lease origin aura', { stdio: 'inherit' });
+    reinstallDependenciesForBranch('aura');
+
+    try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+        // ignore temp cleanup failures
+    }
 };
 
 // Check for uncommitted changes (must be before any branch switching or merging)
@@ -768,43 +992,39 @@ try {
     const currentBranch = execSync('git branch --show-current').toString().trim();
     console.log(`📍 Current branch: ${currentBranch}`);
     if (isSuffixRelease) {
-        // For suffix releases: ensure suffix branch exists and has latest main changes
-        const branches = execSync('git branch --list').toString().split('\n').map(b => b.trim().replace('* ', ''));
-        if (!branches.includes(targetBranch)) {
-            console.log(isDryRun ? `🔍 Would create ${targetBranch} branch` : `🔄 Creating ${targetBranch} branch...`);
-            if (!isDryRun) execSync(`git checkout -b ${targetBranch}`);
-        } else if (currentBranch !== targetBranch) {
-            console.log(isDryRun ? `🔍 Would switch to ${targetBranch} branch` : `🔄 Switching to ${targetBranch} branch...`);
-            if (!isDryRun) execSync(`git checkout ${targetBranch}`);
-        }
-
-        // Node loads release.js from the starting branch; re-exec after checkout so suffix
-        // releases always run the target branch's release.js (e.g. aura), not main's copy.
-        if (!isDryRun && !process.env.RELEASE_JS_SUFFIX_REEXEC) {
-            const branchNow = execSync('git branch --show-current').toString().trim();
-            if (branchNow === targetBranch) {
-                console.log(`🔄 Re-running release script from ${targetBranch} branch...`);
-                const scriptPath = path.join(__dirname, 'release.js');
-                const forwardedArgs = process.argv.slice(2).map((arg) => JSON.stringify(arg)).join(' ');
-                execSync(`node ${JSON.stringify(scriptPath)} ${forwardedArgs}`, {
-                    stdio: 'inherit',
-                    env: { ...process.env, RELEASE_JS_SUFFIX_REEXEC: '1' },
-                });
-                process.exit(0);
+        // aura (and other suffix branches): promote stray non-dep commits onto main,
+        // then hard-reset the suffix branch to main + one dep-pin commit (no merge spine).
+        if (releaseSuffix === 'aura' || targetBranch === 'aura') {
+            promoteAuraNonDepCommitsOntoMain({ dryRun: isDryRun });
+            rebuildAuraFromMain({ dryRun: isDryRun });
+            if (!isDryRun) {
+                const ahead = Number(gitOut('git rev-list --count origin/main..aura') || '0');
+                if (ahead > 1) {
+                    console.error(`❌ aura is ${ahead} commits ahead of main after rebuild (expected 0 or 1).`);
+                    process.exit(1);
+                }
+                console.log(`✅ aura rebuilt (${ahead} commit(s) ahead of main)`);
             }
-        }
-
-        console.log(isDryRun ? `🔍 Would merge latest main into ${targetBranch} branch` : `📥 Merging latest main into ${targetBranch} branch...`);
-        if (!isDryRun) {
-            try {
-                execSync('git merge main');
-                console.log(`✅ Successfully merged main into ${targetBranch}`);
-            } catch (error) {
-                console.error(`❌ Merge conflict detected while merging main into ${targetBranch}. Please resolve conflicts and re-run the release script.`);
-                process.exit(1);
+        } else {
+            const branches = execSync('git branch --list').toString().split('\n').map(b => b.trim().replace('* ', ''));
+            if (!branches.includes(targetBranch)) {
+                console.log(isDryRun ? `🔍 Would create ${targetBranch} branch` : `🔄 Creating ${targetBranch} branch...`);
+                if (!isDryRun) execSync(`git checkout -b ${targetBranch}`);
+            } else if (currentBranch !== targetBranch) {
+                console.log(isDryRun ? `🔍 Would switch to ${targetBranch} branch` : `🔄 Switching to ${targetBranch} branch...`);
+                if (!isDryRun) execSync(`git checkout ${targetBranch}`);
             }
-
-            reinstallDependenciesForBranch(targetBranch);
+            console.log(isDryRun ? `🔍 Would merge latest main into ${targetBranch} branch` : `📥 Merging latest main into ${targetBranch} branch...`);
+            if (!isDryRun) {
+                try {
+                    execSync('git merge main');
+                    console.log(`✅ Successfully merged main into ${targetBranch}`);
+                } catch {
+                    console.error(`❌ Merge conflict detected while merging main into ${targetBranch}. Please resolve conflicts and re-run the release script.`);
+                    process.exit(1);
+                }
+                reinstallDependenciesForBranch(targetBranch);
+            }
         }
     } else if (isTestRelease) {
         // For pre/draft releases: ensure next branch exists and has latest main changes
@@ -833,6 +1053,8 @@ try {
             if (!isDryRun) execSync('git checkout main');
         }
         console.log('📍 Production release mode: no automatic merge from next to main');
+        // Catch shared work that was accidentally committed only on aura.
+        promoteAuraNonDepCommitsOntoMain({ dryRun: isDryRun });
     }
 } catch (error) {
     console.error('❌ Error handling git branches:', error.message);
@@ -856,8 +1078,7 @@ if (isDraft) {
     newVersion = currentVersion; // Drafts use current version, no increment
     console.log(`🚀 Creating draft release with current version: ${currentVersion} (DRAFT - no version bump)`);
 } else if (isSuffixRelease) {
-    // aura keeps package.json via merge=ours (dependency pins). module.json merges
-    // from main, so it tracks the shipped main version used for the suffix tag.
+    // aura is main + dep pins; module.json comes from main and drives the suffix tag.
     const moduleJson = JSON.parse(fs.readFileSync(moduleJsonPath, 'utf8'));
     const suffixBaseVersion = moduleJson.version;
     if (!isStableVersion(suffixBaseVersion)) {
@@ -865,7 +1086,7 @@ if (isDraft) {
         process.exit(1);
     }
     if (suffixBaseVersion !== currentVersion) {
-        console.warn(`⚠️  package.json is ${currentVersion} but module.json is ${suffixBaseVersion} (normal with merge=ours). Using module.json for suffix tag.`);
+        console.warn(`⚠️  package.json is ${currentVersion} but module.json is ${suffixBaseVersion} (aura dep-pin commit). Using module.json for suffix tag.`);
     }
     newVersion = `${suffixBaseVersion}-${releaseSuffix}`;
     console.log(`🚀 Creating suffix release tag: ${newVersion} (no semver bump)`);
@@ -1040,7 +1261,12 @@ if (!isDraft) {
         console.log(`🔍 Would push tag ${newVersion}${useForceTag ? ' (--force)' : ''}`);
     } else {
         console.log(`⬆️  Pushing to ${targetBranch} branch...`);
-        execSync(`git push origin ${targetBranch}`);
+        // aura rebuild already force-pushed; use --force-with-lease for suffix branches in case of races.
+        if (isSuffixRelease && targetBranch === 'aura') {
+            execSync('git push --force-with-lease origin aura');
+        } else {
+            execSync(`git push origin ${targetBranch}`);
+        }
         const tagPushCmd = useForceTag
             ? `git push origin refs/tags/${newVersion}:refs/tags/${newVersion} --force`
             : `git push origin refs/tags/${newVersion}:refs/tags/${newVersion}`;
@@ -1128,7 +1354,11 @@ if (isDraft && !isDryRun) {
     console.log(`🔄 Publish the draft to trigger Actions and generate install files.`);
 } else if (isSuffixRelease && !isDryRun) {
     console.log(`📝 Note: This is a SUFFIX PRE-RELEASE on '${targetBranch}'.`);
-    console.log(`✅ Branch was updated from main and dependencies were reinstalled on both '${targetBranch}' and 'main'.`);
+    if (targetBranch === 'aura') {
+        console.log(`✅ aura was hard-reset onto main with a single dependency-pin commit (force-pushed).`);
+    } else {
+        console.log(`✅ Branch was updated from main and dependencies were reinstalled on both '${targetBranch}' and 'main'.`);
+    }
     console.log(`🔒 No semver/file bump was performed; release is marked pre-release and not latest.`);
     console.log(`🔄 Existing tag/release were replaced if present; GitHub Actions will rebuild artifacts.`);
 } else if (isPreRelease && !isDryRun) {

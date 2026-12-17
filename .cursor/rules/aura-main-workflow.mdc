@@ -1,5 +1,5 @@
 ---
-description: aura/main workflow — develop on aura when deps require it; promote shared work to main without parallel SHAs
+description: aura/main workflow — develop on aura checkout when deps require it; commit shared work to main; aura stays ≤1 commit ahead
 globs:
 alwaysApply: true
 ---
@@ -8,24 +8,23 @@ alwaysApply: true
 
 Canonical detail: `docs/architecture/aura_branch.md`.
 
-## Integration vs checkout
+## Invariant
 
-- **Integration is one-way:** lasting home for shared commits is `main`; `aura` receives them via release (`main` → `aura`).
-- **`aura` has different deps** (TJS 0.2.x). Running Foundry v11–v12 **requires** that checkout. Developing on `aura` (or a branch off it) for v12 tickets is expected — including shared code that will also ship on `main`.
-- Do not confuse “I had to work on the aura checkout” with “shared commits should live only on `aura` forever.”
+- **`aura` is at most one commit ahead of `main`.** That commit is dependency pins only (`package.json` / `bun.lock`).
+- Shared application code’s lasting home is **`main`**.
 
-## Promoting shared work developed on aura
+## Checkout vs commit
 
-**Anti-pattern:** cherry-pick (or otherwise copy) onto `main` and **leave the originals on `aura`**. Duplicate SHAs → `main` → `aura` merge conflicts (broke `release:aura` after #244/#293 / release tagging).
+- Foundry v11–v12 work may **check out** `aura` (or branch from it) so deps install correctly.
+- Do **not** leave feature commits on `aura`. Replay/PR onto `main`.
 
-**Preferred:**
+## Releases (`release.js`)
 
-1. Branch from `aura`; implement/verify on Foundry 12.
-2. Replay onto a branch from `main` (`cherry-pick` / `format-patch` OK as a vehicle onto `main` only).
-3. Land on `main`.
-4. **Drop those commits from `aura` history**, then merge `main` → `aura` (or re-run aura release) so aura gets main’s SHAs.
-5. If rewrite isn’t viable: one careful `main` → `aura` merge, prefer **`main`** for duplicated hunks; never re-promote the same change.
+- **`main` release:** cherry-pick any aura non-dep commits missing from main, then release as usual.
+- **`aura` release:** same promote step, then **hard reset `aura` to `main`**, restore dep pins as one commit, force-push. No `main → aura` merges.
 
-## Aura-only changes
+## Anti-patterns
 
-Truly v12/TJS-0.2-only and must not ship on `main`: commit on `aura` and leave them there.
+- Merging `main` into `aura` repeatedly (merge spine / unreadable graph).
+- Cherry-picking onto `main` and also leaving the same commits on `aura`.
+- Aura-only application code — use runtime gates on `main` instead.

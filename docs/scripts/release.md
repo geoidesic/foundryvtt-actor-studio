@@ -94,11 +94,12 @@ Creates a special prerelease tag for a named branch.
 
 - use `--suffix <name>` instead of a version increment
 - does not bump the package version
-- derives the tag as `<module.json version>-<suffix>` (not `package.json`, which may stay stale on suffix branches with `merge=ours`)
+- derives the tag as `<module.json version>-<suffix>`
 - always creates a prerelease on a suffix branch
 - does not update package/module versions or build if the suffix mode is enabled
 - marks the release as `--latest=false` on GitHub
 - re-publish deletes the GitHub release and remote tag via an explicit `-R` repo before recreating them
+- for **`aura`**: promotes non-dep tip drift onto `main`, then **hard-resets `aura` to `main`**, restores `package.json` / `bun.lock` as one pin commit, force-pushes (`aura` stays ≤1 commit ahead)
 
 Example:
 
@@ -138,20 +139,20 @@ The script performs different branch operations depending on the release type.
 - `next` branch is used for `draft` and `pre` releases
 - suffix releases use a branch named after the suffix
 
-For `pre` and suffix releases, the target branch is created if missing and merged with the latest `main` before releasing.
+For `pre` releases, the `next` branch is created if missing and merged with the latest `main` before releasing.
 
-For suffix releases:
-- the branch is checked out
-- `main` is merged into the suffix branch
-- dependencies are reinstalled with `bun i`
-- the script re-executes itself from the suffix branch so the correct `release.js` file is used
-- after the release, the local `main` branch is restored and dependencies are reinstalled there too
+For **`aura` suffix** releases:
+- promote any non-dependency tip drift from `aura` onto `main` and push `main`
+- hard-reset `aura` onto `main`, restore dep pins as a single commit, force-push `aura`
+- reinstall dependencies on `aura`, then after the release restore local `main` deps too
+
+For other suffix names (non-aura): merge `main` into the suffix branch (legacy path).
 
 For `pre` releases:
 - the `next` branch is checked out or created
 - `main` is merged into `next`
 
-Production releases do not auto-merge `next` into `main`.
+Production releases also promote aura non-dep tip drift onto `main` before bumping. They do not auto-merge `next` into `main`.
 
 ## Version rules
 
