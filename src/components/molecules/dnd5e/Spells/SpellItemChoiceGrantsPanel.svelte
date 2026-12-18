@@ -145,14 +145,16 @@
                   <div class="spell-name gold">{row.spell.name}</div>
                   <div class="spell-meta">{row.grant.title}</div>
                 </div>
-                <button
-                  type="button"
-                  class="remove-btn"
-                  disabled={isDisabled}
-                  on:click={() => removeSpellFromItemChoiceGrant(row.grant.key, row.spell)}
-                >
-                  <i class="fas fa-minus"></i>
-                </button>
+                <div class="flex0 spell-actions">
+                  <button
+                    type="button"
+                    class="remove-btn"
+                    disabled={isDisabled}
+                    on:click={() => removeSpellFromItemChoiceGrant(row.grant.key, row.spell)}
+                  >
+                    <i class="fas fa-minus"></i>
+                  </button>
+                </div>
               </li>
             {/each}
           </ul>
@@ -198,7 +200,7 @@
                 {#if isExpanded(spellLevel)}
                   <ul class="blank spell-rows">
                     {#each spellsByLevel(activeGrant)[spellLevel] as spell (spell.uuid || spell._id)}
-                      <li class="flexrow spell-row justify-flexrow-vertical">
+                      <li class="flexrow spell-row">
                         <div class="flex0 spell-details">
                           <img class="spell-icon cover" src={spell.img} alt={spell.name} />
                         </div>
@@ -206,7 +208,7 @@
                           <div class="flexrow">
                             <div class="flex1 left spell-name gold">{spell.name}</div>
                           </div>
-                          <div class="spell-meta mt-xs">
+                          <div class="spell-meta">
                             <div class="flexrow">
                               {#if getSchoolName(spell)}
                                 <div class="label">{t('Spells.School')}:</div>
@@ -221,7 +223,7 @@
                             </div>
                           </div>
                         </div>
-                        <div class="spell-actions mx-sm">
+                        <div class="flex0 spell-actions">
                           <button
                             type="button"
                             class="add-btn"
@@ -363,6 +365,7 @@
 
   .spell-row
     position: relative
+    display: flex
     border: 1px solid var(--color-border-light-tertiary)
     margin-bottom: 0.25rem
     border-radius: 4px
@@ -370,9 +373,17 @@
     min-height: 40px
     align-items: center
     gap: 0.35rem
+    padding: 0.25rem 0.5rem 0.25rem 0.35rem
 
     &:hover
       background: var(--color-bg-btn)
+
+  .spell-details
+    flex: 0 0 auto
+
+  .spell-info
+    flex: 1 1 auto
+    min-width: 0
 
   .spell-icon.cover
     width: 40px
@@ -391,12 +402,17 @@
     display: flex
     align-items: center
     flex-wrap: wrap
+    margin-top: 0.15rem
 
     .label
       font-weight: 500
       color: var(--dnd5e-color-gold)
       white-space: nowrap
       margin-right: 0.35rem
+
+  .spell-actions
+    flex: 0 0 auto
+    margin-left: auto
 
   .badge
     +badge(var(--color-cool-3), 0.5rem)
@@ -415,6 +431,9 @@
     align-items: center
     justify-content: center
     cursor: pointer
+
+    i.fas
+      margin: 0
 
     &:disabled
       opacity: 0.5
