@@ -17,6 +17,7 @@ import { destroyAdvancementManagers } from '~/src/helpers/AdvancementManager';
 import { dropItemRegistry } from '~/src/stores/index';
 import Finity from 'finity';
 import { getSpellLimitsForClassLevel, getSpellDeltaForClassLevel } from '~/src/helpers/spellProgression';
+import { hasPendingSpellItemChoiceGrants } from '~/src/helpers/spellItemChoiceGrants';
 
 // Helper to safely get fromUuidSync
 const fromUuidSync = (uuid) => {
@@ -576,6 +577,12 @@ export const levelUpFSMContext = {
       const storeActor = get(actorInGame);
       if (!storeActor) return false;
       actor = storeActor;
+    }
+
+    // Feature/feat spell ItemChoice grants (#176)
+    if (hasPendingSpellItemChoiceGrants(actor)) {
+      window.GAS.log.d('[LEVELUP] Showing spell selection for pending feature spell grants');
+      return true;
     }
     
     // Check for spellcasting in multiple ways:

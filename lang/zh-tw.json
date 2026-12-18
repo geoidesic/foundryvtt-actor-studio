@@ -657,23 +657,11 @@
       "Level": "等級",
       "School": "學派",
       "Activation": "施法時間",
-      "Components": "構材"
-    },
-    "FeatSpells": {
-      "Title": "專長法術選擇",
-      "Description": "您的某些專長授予存取額外法術的權限。請為每個專長選擇所需的法術。",
-      "Loading": "載入專長需求中...",
-      "Error": "載入專長法術需求時發生錯誤：{error}",
-      "NoRequirements": "不需要專長法術選擇。",
-      "ChooseCount": "選擇{count}個",
-      "ManualReview": "此專長需要手動審查。請在完成升級過程後手動新增法術。",
-      "LoadingSpells": "載入可用法術中...",
-      "Complete": "完成",
-      "Skip": "跳過",
-      "Retry": "重試",
-      "SelectedSpells": "已選擇的法術",
-      "AvailableSpells": "可用法術",
-      "NoSpellsSelected": "未選擇法術"
+      "Components": "構材",
+      "FeatureSpellGrants": "Feature spell grants",
+      "FeatureSpellGrantsHint": "Select spells granted by feats and features (for example Magic Initiate). These are separate from your class spell picks.",
+      "FeatureSpellGrantsRequired": "Finish feature spell selections before skipping or finalizing.",
+      "Remove": "Remove"
     },
     "FeatSelector": {
       "Title": "選擇專長",

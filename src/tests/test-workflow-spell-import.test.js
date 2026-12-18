@@ -80,11 +80,22 @@ describe('Workflow Spell Import', () => {
       hasAllSpells: false
     };
 
+    const spellProgressStore = { subscribe: vi.fn(), __name: 'spellProgress' };
+    const selectedSpellsStore = { subscribe: vi.fn(), __name: 'selectedSpells' };
+    const grantProgressStore = { subscribe: vi.fn(), __name: 'spellItemChoiceGrantProgress' };
+
     // Mock the spell selection module
     vi.doMock('~/src/stores/spellSelection.js', () => ({
-      spellProgress: { subscribe: vi.fn() },
-      selectedSpells: { subscribe: vi.fn() },
+      spellProgress: spellProgressStore,
+      selectedSpells: selectedSpellsStore,
       finalizeSpellSelection: vi.fn(() => Promise.resolve(true))
+    }));
+    vi.doMock('~/src/stores/spellItemChoiceGrants.js', () => ({
+      spellItemChoiceGrantProgress: grantProgressStore,
+      finalizeSpellItemChoiceGrants: vi.fn(() => Promise.resolve({ applied: 0, failed: 0, skipped: true }))
+    }));
+    vi.doMock('~/src/helpers/spellItemChoiceGrants.js', () => ({
+      hasPendingSpellItemChoiceGrants: vi.fn(() => false)
     }));
 
     // Mock actor with proper items structure
@@ -134,18 +145,23 @@ describe('Workflow Spell Import', () => {
 
     // Mock get function to return appropriate values for each store
     get.mockImplementation((store) => {
+      if (!store) return undefined;
       if (store === stores.actorInGame) {
         return mockActor;
       }
       if (store === stores.isLevelUp) {
         return false; // Character creation mode
       }
-      // For spellProgress store access
-      if (store.subscribe) {
+      if (store === spellProgressStore) {
         return mockSpellProgress;
       }
-      // For selectedSpells store access
-      return selectedSpellsMap;
+      if (store === grantProgressStore) {
+        return { isComplete: true, hasGrants: false, totalRequired: 0, totalSelected: 0 };
+      }
+      if (store === selectedSpellsStore) {
+        return selectedSpellsMap;
+      }
+      return undefined;
     });
 
     // Test handleFinalizeSpells

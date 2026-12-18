@@ -1,10 +1,53 @@
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
 
+const mockWritable = (value) => ({
+  set: vi.fn(),
+  update: vi.fn(),
+  subscribe: vi.fn((fn) => {
+    if (typeof fn === 'function') fn(value);
+    return () => {};
+  }),
+  toString: () => `writable(${JSON.stringify(value)})`
+});
+
+const mockGet = vi.fn();
+
+vi.mock('svelte/store', () => ({
+  writable: mockWritable,
+  derived: (stores, fn) => mockWritable(typeof fn === 'function' ? fn([]) : null),
+  get: (...args) => mockGet(...args)
+}));
+
+vi.mock('~/src/helpers/spellItemChoiceGrants', () => ({
+  hasPendingSpellItemChoiceGrants: vi.fn(() => false)
+}));
+
+vi.mock('~/src/helpers/Utility', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    safeGetSetting: vi.fn((module, key, fallback) => {
+      if (key === 'enableSpellSelection') return true;
+      return fallback;
+    }),
+    bringActorStudioToFront: vi.fn(),
+    resolveDefaultActorSheetId: vi.fn()
+  };
+});
+
+vi.mock('~/src/helpers/constants', () => ({ MODULE_ID: 'foundryvtt-actor-studio' }));
+vi.mock('~/src/lib/workflow.js', () => ({ handleAdvancementCompletion: vi.fn() }));
+vi.mock('~/src/helpers/AdvancementManager', () => ({ destroyAdvancementManagers: vi.fn() }));
+vi.mock('~/src/stores/startingEquipment', () => ({
+  compatibleStartingEquipment: mockWritable([])
+}));
+
 describe('Debug Shopping Spell Selection Condition', () => {
-  let mockGame, mockActor, mockBardClass, mockGet;
+  let mockActor;
+  let mockBardClass;
+  let actorInGameStore;
 
   beforeEach(() => {
-    // Set up FoundryVTT globals
     global.game = {
       settings: {
         get: vi.fn((module, key) => {
@@ -17,7 +60,6 @@ describe('Debug Shopping Spell Selection Condition', () => {
     global.window = global;
     global.window.GAS = { log: { d: vi.fn() } };
 
-    // Mock a complete bard actor exactly as it would be persisted
     mockBardClass = {
       name: 'Bard',
       system: {
@@ -34,130 +76,70 @@ describe('Debug Shopping Spell Selection Condition', () => {
       classes: {
         bard: mockBardClass
       },
+      items: [],
       sheet: { render: vi.fn() }
     };
 
-    // Mock get function to return our actor from actorInGame store
-    mockGet = vi.fn((store) => {
+    actorInGameStore = mockWritable(mockActor);
+    mockGet.mockImplementation((store) => {
+      if (store === actorInGameStore) return mockActor;
       return mockActor;
     });
+  });
 
-    const mockWritable = (value) => ({ 
-      set: vi.fn(), 
-      update: vi.fn(), 
-      subscribe: vi.fn(),
-      toString: () => `writable(${JSON.stringify(value)})`
-    });
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
 
-    vi.doMock('svelte/store', () => ({ 
-      writable: mockWritable, 
-      get: mockGet 
+  it('should debug exactly what happens in the _shouldShowSpellSelection function', async () => {
+    vi.doMock('~/src/stores/storeDefinitions', () => ({
+      actorInGame: actorInGameStore,
+      startingWealthChoice: mockWritable(null)
     }));
-
-    vi.doMock('~/src/stores/storeDefinitions', () => ({ 
-      actorInGame: mockWritable(mockActor)
-    }));
-
-    // Mock other required modules
     vi.doMock('~/src/stores/index', () => ({
       preAdvancementSelections: mockWritable({}),
       dropItemRegistry: { advanceQueue: vi.fn(() => Promise.resolve()) },
       tabs: mockWritable([]),
       readOnlyTabs: mockWritable([]),
       activeTab: mockWritable('shop'),
-      getCoreCreationReadOnlyTabs: vi.fn((includeBiography = false) => (
-        includeBiography
-          ? ['race', 'class', 'background', 'abilities', 'biography']
-          : ['race', 'class', 'background', 'abilities']
-      ))
+      getCoreCreationReadOnlyTabs: vi.fn(() => ['race', 'class', 'background', 'abilities'])
     }));
-    vi.doMock('~/src/stores/startingEquipment', () => ({ compatibleStartingEquipment: mockWritable([]) }));
-    vi.doMock('~/src/lib/workflow.js', () => ({ handleAdvancementCompletion: vi.fn() }));
-    vi.doMock('~/src/helpers/AdvancementManager', () => ({ destroyAdvancementManagers: vi.fn() }));
-    vi.doMock('~/src/helpers/constants', () => ({ MODULE_ID: 'foundryvtt-actor-studio' }));
-  });
 
-  afterEach(() => {
-    vi.resetAllMocks();
-    vi.doUnmock('svelte/store');
-    vi.doUnmock('~/src/stores/storeDefinitions');
-    vi.doUnmock('~/src/stores/index');
-    vi.doUnmock('~/src/stores/startingEquipment');
-    vi.doUnmock('~/src/lib/workflow.js');
-    vi.doUnmock('~/src/helpers/AdvancementManager');
-    vi.doUnmock('~/src/helpers/constants');
-  });
-
-  it('should debug exactly what happens in the _shouldShowSpellSelection function', async () => {
     const { workflowFSMContext } = await import('~/src/helpers/WorkflowStateMachine.js');
     const { get } = await import('svelte/store');
-    const { actorInGame } = await import('~/src/stores/storeDefinitions');
 
-    // Step 1: Check if enableSpellSelection is working
     const enableSpellSelection = global.game.settings.get('foundryvtt-actor-studio', 'enableSpellSelection');
-    console.log('enableSpellSelection:', enableSpellSelection);
     expect(enableSpellSelection).toBe(true);
 
-    // Step 2: Check if get(actorInGame) returns our mock actor
-    const currentActor = get(actorInGame);
-    console.log('currentActor from get(actorInGame):', currentActor);
+    const currentActor = get(actorInGameStore);
     expect(currentActor).toBeDefined();
     expect(currentActor.id).toBe('actor-123');
 
-    // Step 3: Test the _shouldShowSpellSelection function directly
     const shouldShow = workflowFSMContext._shouldShowSpellSelection(currentActor);
-    console.log('shouldShow result:', shouldShow);
-    
-    // Debug the function step by step
-    console.log('currentActor.classes:', currentActor.classes);
-    console.log('Object.keys(currentActor.classes):', Object.keys(currentActor.classes || {}));
-    
-    const classes = currentActor.classes || {};
-    const classKeys = Object.keys(classes);
-    console.log('classKeys:', classKeys);
-    
-    if (classKeys.length > 0) {
-      const spellcastingInfo = Object.entries(classes).map(([className, classData]) => {
-        const progression = classData?.system?.spellcasting?.progression;
-        console.log(`Class ${className} progression:`, progression);
-        return { className, progression, isSpellcaster: progression && progression !== "none" };
-      });
-      console.log('spellcastingInfo:', spellcastingInfo);
-      
-      const isSpellcaster = spellcastingInfo.some(info => info.isSpellcaster);
-      console.log('isSpellcaster from progression:', isSpellcaster);
-      
-      if (!isSpellcaster) {
-        const knownSpellcastingClasses = [
-          'bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard',
-          'artificer', 'aberrantmind', 'arcanetrickster', 'eldritchknight', 'trickster'
-        ];
-        const hasKnownSpellcastingClass = classKeys.some(className => knownSpellcastingClasses.includes(className.toLowerCase()));
-        console.log('hasKnownSpellcastingClass:', hasKnownSpellcastingClass);
-      }
-    }
-
-    // This should be true for a bard
     expect(shouldShow).toBe(true);
   });
 
   it('should test the exact condition as used in the shopping state', async () => {
+    vi.doMock('~/src/stores/storeDefinitions', () => ({
+      actorInGame: actorInGameStore,
+      startingWealthChoice: mockWritable(null)
+    }));
+    vi.doMock('~/src/stores/index', () => ({
+      preAdvancementSelections: mockWritable({}),
+      dropItemRegistry: { advanceQueue: vi.fn(() => Promise.resolve()) },
+      tabs: mockWritable([]),
+      readOnlyTabs: mockWritable([]),
+      activeTab: mockWritable('shop'),
+      getCoreCreationReadOnlyTabs: vi.fn(() => ['race', 'class', 'background', 'abilities'])
+    }));
+
     const { workflowFSMContext } = await import('~/src/helpers/WorkflowStateMachine.js');
     const { get } = await import('svelte/store');
-    const { actorInGame } = await import('~/src/stores/storeDefinitions');
 
-    // This is the exact condition from the shopping state
-    const currentActor = get(actorInGame);
+    const currentActor = get(actorInGameStore);
     const shouldShow = workflowFSMContext._shouldShowSpellSelection(currentActor);
-    
-    console.log('Shopping state condition - currentActor:', currentActor);
-    console.log('Shopping state condition - shouldShow:', shouldShow);
-    
-    // Debug the mockGet function behavior
-    expect(mockGet).toHaveBeenCalled();
-    console.log('mockGet call count:', mockGet.mock.calls.length);
-    console.log('mockGet calls:', mockGet.mock.calls);
 
+    expect(mockGet).toHaveBeenCalled();
     expect(shouldShow).toBe(true);
   });
 });

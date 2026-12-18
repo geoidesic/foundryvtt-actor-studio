@@ -1,0 +1,174 @@
+/**
+ * #176 — pending spell ItemChoice grants from actor items
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('~/src/helpers/Utility', () => ({
+  safeGetSetting: vi.fn((moduleId, key, fallback) => {
+    if (key === 'enableSpellSelection') return true;
+    return fallback;
+  })
+}));
+
+import {
+  collectPendingSpellItemChoiceGrants,
+  getItemAdvancementEntries,
+  hasPendingSpellItemChoiceGrants,
+  spellLevelRangeFromRestriction,
+  spellListIdentifiersFromRestriction
+} from '~/src/helpers/spellItemChoiceGrants';
+
+describe('spellItemChoiceGrants', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads advancement from array, object map, and byId', () => {
+    expect(getItemAdvancementEntries({
+      system: { advancement: [{ type: 'ItemChoice', _id: 'a' }] }
+    })).toHaveLength(1);
+
+    expect(getItemAdvancementEntries({
+      system: {
+        advancement: {
+          a: { type: 'ItemChoice', _id: 'a' }
+        }
+      }
+    })).toHaveLength(1);
+
+    expect(getItemAdvancementEntries({
+      advancement: {
+        byId: {
+          a: { type: 'ItemChoice', id: 'a' }
+        }
+      }
+    })).toHaveLength(1);
+  });
+
+  it('parses restriction spell lists and levels', () => {
+    expect(spellListIdentifiersFromRestriction({
+      list: ['class:cleric', 'class:druid', 'wizard']
+    })).toEqual(['cleric', 'druid', 'wizard']);
+
+    expect(spellLevelRangeFromRestriction({ level: '0' })).toEqual({ min: 0, max: 0 });
+    expect(spellLevelRangeFromRestriction({ level: '1' })).toEqual({ min: 1, max: 1 });
+    expect(spellLevelRangeFromRestriction({ level: 'available' })).toBeNull();
+  });
+
+  it('collects unfilled Magic Initiate-style ItemChoice grants', () => {
+    const actor = {
+      items: [{
+        id: 'feat1',
+        name: 'Magic Initiate',
+        type: 'feat',
+        system: {
+          advancement: {
+            cantrips: {
+              _id: 'cantrips',
+              type: 'ItemChoice',
+              title: 'Learn Two Cantrips',
+              configuration: {
+                type: 'spell',
+                choices: { 0: { count: 2, replacement: false } },
+                restriction: {
+                  list: ['class:cleric', 'class:druid', 'class:wizard'],
+                  level: '0'
+                },
+                spell: { ability: ['int', 'wis', 'cha'] }
+              },
+              value: { added: {}, ability: 'wis' }
+            },
+            lvl1: {
+              _id: 'lvl1',
+              type: 'ItemChoice',
+              title: 'Level 1 Spell',
+              configuration: {
+                type: 'spell',
+                choices: { 0: { count: 1, replacement: false } },
+                restriction: {
+                  list: ['class:cleric', 'class:druid', 'class:wizard'],
+                  level: '1'
+                },
+                spell: {}
+              },
+              value: {}
+            }
+          }
+        }
+      }]
+    };
+
+    const grants = collectPendingSpellItemChoiceGrants(actor);
+    expect(grants).toHaveLength(2);
+    expect(grants[0].remaining).toBe(2);
+    expect(grants[0].spellLists).toEqual(['cleric', 'druid', 'wizard']);
+    expect(grants[0].levelRange).toEqual({ min: 0, max: 0 });
+    expect(grants[1].remaining).toBe(1);
+    expect(hasPendingSpellItemChoiceGrants(actor)).toBe(true);
+  });
+
+  it('ignores filled grants and non-spell ItemChoices', () => {
+    const actor = {
+      items: [{
+        id: 'feat1',
+        name: 'Some Feat',
+        system: {
+          advancement: [{
+            _id: 'filled',
+            type: 'ItemChoice',
+            title: 'Cantrips',
+            configuration: {
+              type: 'spell',
+              choices: { 0: { count: 2 } },
+              restriction: { level: '0' }
+            },
+            value: {
+              added: {
+                0: { a: 'Compendium.x.Spell.a', b: 'Compendium.x.Spell.b' }
+              }
+            }
+          }, {
+            _id: 'featPick',
+            type: 'ItemChoice',
+            configuration: {
+              type: 'feat',
+              choices: { 0: { count: 1 } }
+            },
+            value: {}
+          }]
+        }
+      }]
+    };
+
+    expect(collectPendingSpellItemChoiceGrants(actor)).toHaveLength(0);
+  });
+
+  it('returns empty when enableSpellSelection is off', async () => {
+    const { safeGetSetting } = await import('~/src/helpers/Utility');
+    safeGetSetting.mockImplementation((moduleId, key, fallback) => {
+      if (key === 'enableSpellSelection') return false;
+      return fallback;
+    });
+
+    const actor = {
+      items: [{
+        id: 'feat1',
+        name: 'Magic Initiate',
+        system: {
+          advancement: [{
+            _id: 'x',
+            type: 'ItemChoice',
+            configuration: {
+              type: 'spell',
+              choices: { 0: { count: 2 } },
+              restriction: { level: '0' }
+            },
+            value: {}
+          }]
+        }
+      }]
+    };
+
+    expect(collectPendingSpellItemChoiceGrants(actor)).toEqual([]);
+  });
+});

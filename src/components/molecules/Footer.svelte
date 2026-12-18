@@ -40,6 +40,7 @@
   import { goldChoices, totalGoldFromChoices, areGoldChoicesComplete } from "~/src/stores/goldChoices";
   import { shopCart, cartTotalCost, remainingGold, finalizePurchase } from '~/src/stores/equipmentShop';
   import { spellProgress, spellLimits, currentSpellCounts } from '~/src/stores/spellSelection';
+  import { spellItemChoiceGrantProgress } from '~/src/stores/spellItemChoiceGrants';
   import { isGenerating } from '~/src/stores/biography';
   import { biographyContent, characterDetails } from '~/src/stores/biography';
   import { updateSource, switchActorToDefaultDnd5eSheetForLevelUp, isCoreSheetSwitchRequiredForLevelUp } from '~/src/helpers/Utility';
@@ -99,11 +100,18 @@
   // Add state for processing spells
   const isProcessingSpells = writable(false);
 
-  // Add state for processing feat spells
-  const isProcessingFeatSpells = writable(false);
-
   // Add state for tracking if equipment has been added this session
   const hasAddedEquipmentThisSession = writable(false);
+
+  // Class spell progress + feature/feat ItemChoice grants (#176)
+  $: spellsTabComplete = ($spellProgress?.progressPercentage === 100)
+    && ($spellItemChoiceGrantProgress?.isComplete !== false);
+  $: spellsTabProgressPercentage = (() => {
+    const classPct = $spellProgress?.progressPercentage ?? 100;
+    const grantProg = $spellItemChoiceGrantProgress;
+    if (!grantProg?.hasGrants) return classPct;
+    return Math.round((classPct + (grantProg.progressPercentage ?? 100)) / 2);
+  })();
 
   // Store references for workflow functions
   const storeRefs = {
@@ -389,6 +397,12 @@
 
   // Handle skipping spells in level-up mode
   async function handleSkipSpells() {
+    if (get(spellItemChoiceGrantProgress)?.hasGrants
+      && !get(spellItemChoiceGrantProgress)?.isComplete) {
+      ui.notifications?.warn?.(t('Spells.FeatureSpellGrantsRequired'));
+      return;
+    }
+
     const levelUpMode = get(isLevelUp);
     let levelUpState = null;
     if (levelUpMode) {
@@ -407,41 +421,6 @@
     await handleSkipSpellsLevelUp({
       stores: storeRefs
     });
-  }
-
-  // Handle feat spell completion
-  async function handleCompleteFeatSpells() {
-    isProcessingFeatSpells.set(true);
-    try {
-      const actor = get(actorInGame);
-      const isLevelUpWorkflow = get(isLevelUp);
-      
-      if (isLevelUpWorkflow) {
-        const levelUpFSM = getLevelUpFSM();
-        levelUpFSM.handle(LEVELUP_EVENTS.FEAT_SPELLS_COMPLETE);
-      } else {
-        const workflowFSM = getWorkflowFSM();
-        workflowFSM.handle(WORKFLOW_EVENTS.FEAT_SPELLS_COMPLETE);
-      }
-    } catch (err) {
-      window.GAS?.log?.e?.('[FOOTER] Error completing feat spell selection:', err);
-      ui.notifications?.error(err.message);
-    } finally {
-      isProcessingFeatSpells.set(false);
-    }
-  }
-
-  // Handle skipping feat spells
-  async function handleSkipFeatSpells() {
-    const isLevelUpWorkflow = get(isLevelUp);
-    
-    if (isLevelUpWorkflow) {
-      const levelUpFSM = getLevelUpFSM();
-      levelUpFSM.handle(LEVELUP_EVENTS.SKIP_FEAT_SPELLS);
-    } else {
-      const workflowFSM = getWorkflowFSM();
-      workflowFSM.handle(WORKFLOW_EVENTS.SKIP_FEAT_SPELLS);
-    }
   }
 
   // Handle biography completion
@@ -789,8 +768,8 @@
             +if("$readOnlyTabs.includes('spells')")
               ProgressBar(progress="{100}")
               +else()
-                ProgressBar(progress="{$spellProgress.progressPercentage}")
-                +if("$spellProgress.progressPercentage === 100")
+                ProgressBar(progress="{spellsTabProgressPercentage}")
+                +if("spellsTabComplete")
                   .button-container
                     button.mt-xs.gas-finalize-spells-btn(
                       type="button"
@@ -800,8 +779,7 @@
                     )
                       span {t('Footer.FinalizeSpells')}
                       i.right.ml-md(class="fas fa-chevron-right")
-                  +elseif("$isLevelUp")
-                    // Show skip button when spells are not complete in level-up mode
+                  +elseif("$isLevelUp && !($spellItemChoiceGrantProgress?.hasGrants && !$spellItemChoiceGrantProgress?.isComplete)")
                     .button-container
                       button.mt-xs.secondary(
                         type="button"
@@ -811,27 +789,6 @@
                       )
                         span {t('Footer.SkipSpells')}
                         i.right.ml-md(class="fas fa-chevron-right")
-
-        +if("$activeTab === 'feat-spells'")
-          .progress-container
-            .button-container
-              button.mt-xs(
-                type="button"
-                role="button"
-                on:mousedown="{handleCompleteFeatSpells}"
-                disabled="{$isProcessingFeatSpells}"
-              )
-                span {t('Complete')}
-                i.right.ml-md(class="fas fa-chevron-right")
-              +if("$isLevelUp")
-                button.mt-xs.secondary(
-                  type="button"
-                  role="button"
-                  on:mousedown="{handleSkipFeatSpells}"
-                  data-tooltip="{t('Skip')}"
-                )
-                  span {t('Skip')}
-                  i.right.ml-md(class="fas fa-chevron-right")
               
         +if("$activeTab === 'biography'")
           .progress-container

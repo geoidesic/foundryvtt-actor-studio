@@ -3,7 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const currentProcessStore = { value: null };
 
 vi.mock('svelte/store', () => ({
-  get: vi.fn((store) => store?.value ?? null)
+  get: vi.fn((store) => store?.value ?? null),
+  writable: vi.fn((value) => ({
+    set: vi.fn(),
+    update: vi.fn(),
+    subscribe: vi.fn(),
+    value
+  })),
+  derived: vi.fn((stores, fn) => ({
+    set: vi.fn(),
+    update: vi.fn(),
+    subscribe: vi.fn(),
+    value: typeof fn === 'function' ? fn(Array.isArray(stores) ? stores.map(() => null) : null) : null
+  }))
+}));
+
+vi.mock('~/src/helpers/advancementSubclassDelegation', () => ({
+  shouldDelegateSubclassAdvancement: vi.fn(() => false),
+  getSubclassDelegatedNoticeKey: vi.fn(() => 'AdvancementTab.SubclassDelegatedNotice')
 }));
 
 vi.mock('~/src/helpers/constants', () => ({

@@ -657,23 +657,11 @@
       "Level": "Lv",
       "School": "学派",
       "Activation": "発動",
-      "Components": "構成要素"
-    },
-    "FeatSpells": {
-      "Title": "特技呪文選択",
-      "Description": "一部の特技は追加の呪文へのアクセスを許可します。各特技に必要な呪文を選択してください。",
-      "Loading": "特技要件を読み込み中...",
-      "Error": "特技呪文要件の読み込みエラー：{error}",
-      "NoRequirements": "特技呪文選択は必要ありません。",
-      "ChooseCount": "{count}個選択",
-      "ManualReview": "この特技は手動レビューが必要です。レベルアッププロセス完了後に呪文を手動で追加してください。",
-      "LoadingSpells": "利用可能な呪文を読み込み中...",
-      "Complete": "完了",
-      "Skip": "スキップ",
-      "Retry": "再試行",
-      "SelectedSpells": "選択した呪文",
-      "AvailableSpells": "利用可能な呪文",
-      "NoSpellsSelected": "呪文が選択されていません"
+      "Components": "構成要素",
+      "FeatureSpellGrants": "Feature spell grants",
+      "FeatureSpellGrantsHint": "Select spells granted by feats and features (for example Magic Initiate). These are separate from your class spell picks.",
+      "FeatureSpellGrantsRequired": "Finish feature spell selections before skipping or finalizing.",
+      "Remove": "Remove"
     },
     "FeatSelector": {
       "Title": "特技を選択",

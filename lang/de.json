@@ -657,23 +657,11 @@
       "Level": "Stufe",
       "School": "Schule",
       "Activation": "Aktivierung",
-      "Components": "Komponenten"
-    },
-    "FeatSpells": {
-      "Title": "Talent-Zauberauswahl",
-      "Description": "Einige deiner Talente gewähren Zugriff auf zusätzliche Zauber. Bitte wähle die erforderlichen Zauber für jedes Talent aus.",
-      "Loading": "Talentanforderungen werden geladen …",
-      "Error": "Fehler beim Laden der Talent-Zauberanforderungen: {error}",
-      "NoRequirements": "Es sind keine Talent-Zauberauswahlen erforderlich.",
-      "ChooseCount": "{count} auswählen",
-      "ManualReview": "Dieses Talent erfordert eine manuelle Überprüfung. Bitte füge die Zauber nach Abschluss des Stufenaufstiegs manuell hinzu.",
-      "LoadingSpells": "Verfügbare Zauber werden geladen …",
-      "Complete": "Abschließen",
-      "Skip": "Überspringen",
-      "Retry": "Erneut versuchen",
-      "SelectedSpells": "Ausgewählte Zauber",
-      "AvailableSpells": "Verfügbare Zauber",
-      "NoSpellsSelected": "Keine Zauber ausgewählt"
+      "Components": "Komponenten",
+      "FeatureSpellGrants": "Feature spell grants",
+      "FeatureSpellGrantsHint": "Select spells granted by feats and features (for example Magic Initiate). These are separate from your class spell picks.",
+      "FeatureSpellGrantsRequired": "Finish feature spell selections before skipping or finalizing.",
+      "Remove": "Remove"
     },
     "FeatSelector": {
       "Title": "Talent auswählen",

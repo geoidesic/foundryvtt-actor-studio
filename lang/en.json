@@ -658,23 +658,11 @@
       "Level": "Lvl",
       "School": "School",
       "Activation": "Activation",
-      "Components": "Components"
-    },
-    "FeatSpells": {
-      "Title": "Feat Spell Selection",
-      "Description": "Some of your feats grant access to additional spells. Please select the required spells for each feat.",
-      "Loading": "Loading feat requirements...",
-      "Error": "Error loading feat spell requirements: {error}",
-      "NoRequirements": "No feat spell selections are required.",
-      "ChooseCount": "Choose {count}",
-      "ManualReview": "This feat requires manual review. Please add the spells manually after completing the level-up process.",
-      "LoadingSpells": "Loading available spells...",
-      "Complete": "Complete",
-      "Skip": "Skip",
-      "Retry": "Retry",
-      "SelectedSpells": "Selected Spells",
-      "AvailableSpells": "Available Spells",
-      "NoSpellsSelected": "No spells selected"
+      "Components": "Components",
+      "FeatureSpellGrants": "Feature spell grants",
+      "FeatureSpellGrantsHint": "Select spells granted by feats and features (for example Magic Initiate). These are separate from your class spell picks.",
+      "FeatureSpellGrantsRequired": "Finish feature spell selections before skipping or finalizing.",
+      "Remove": "Remove"
     },
     "FeatSelector": {
       "Title": "Select a Feat",

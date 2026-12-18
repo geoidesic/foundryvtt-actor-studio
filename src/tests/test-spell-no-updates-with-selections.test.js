@@ -64,10 +64,18 @@ describe('FinalizeSpells regression: no updates but selections exist', () => {
     const spellProgressStore = { subscribe: vi.fn(), __name: 'spellProgress' };
     const selectedSpellsStore = { subscribe: vi.fn(), __name: 'selectedSpells' };
     const finalizeSpellSelectionMock = vi.fn(() => Promise.resolve(true));
+    const grantProgressStore = { subscribe: vi.fn(), __name: 'spellItemChoiceGrantProgress' };
     vi.doMock('~/src/stores/spellSelection.js', () => ({
       spellProgress: spellProgressStore,
       selectedSpells: selectedSpellsStore,
       finalizeSpellSelection: finalizeSpellSelectionMock
+    }));
+    vi.doMock('~/src/stores/spellItemChoiceGrants.js', () => ({
+      spellItemChoiceGrantProgress: grantProgressStore,
+      finalizeSpellItemChoiceGrants: vi.fn(() => Promise.resolve({ applied: 0, failed: 0, skipped: true }))
+    }));
+    vi.doMock('~/src/helpers/spellItemChoiceGrants.js', () => ({
+      hasPendingSpellItemChoiceGrants: vi.fn(() => false)
     }));
 
     // Import after mocks
@@ -100,6 +108,9 @@ describe('FinalizeSpells regression: no updates but selections exist', () => {
       if (store === stores.isLevelUp) return false; // creation path
       if (store === spellProgressStore) return mockSpellProgress;
       if (store === selectedSpellsStore) return selectedSpellsMap;
+      if (store === grantProgressStore) {
+        return { isComplete: true, hasGrants: false, totalRequired: 0, totalSelected: 0 };
+      }
       return undefined;
     });
 
@@ -147,11 +158,19 @@ describe('FinalizeSpells regression: no updates but selections exist', () => {
     // Mock spell selection module exports with identifiable store objects
     const spellProgressStore = { subscribe: vi.fn(), __name: 'spellProgress' };
     const selectedSpellsStore = { subscribe: vi.fn(), __name: 'selectedSpells' };
+    const grantProgressStore = { subscribe: vi.fn(), __name: 'spellItemChoiceGrantProgress' };
     const finalizeSpellSelectionMock = vi.fn(() => Promise.resolve(true));
     vi.doMock('~/src/stores/spellSelection.js', () => ({
       spellProgress: spellProgressStore,
       selectedSpells: selectedSpellsStore,
       finalizeSpellSelection: finalizeSpellSelectionMock
+    }));
+    vi.doMock('~/src/stores/spellItemChoiceGrants.js', () => ({
+      spellItemChoiceGrantProgress: grantProgressStore,
+      finalizeSpellItemChoiceGrants: vi.fn(() => Promise.resolve({ applied: 0, failed: 0, skipped: true }))
+    }));
+    vi.doMock('~/src/helpers/spellItemChoiceGrants.js', () => ({
+      hasPendingSpellItemChoiceGrants: vi.fn(() => false)
     }));
 
     // Import after mocks
@@ -184,6 +203,9 @@ describe('FinalizeSpells regression: no updates but selections exist', () => {
       if (store === stores.isLevelUp) return true; // level-up path
       if (store === spellProgressStore) return mockSpellProgress;
       if (store === selectedSpellsStore) return selectedSpellsMap;
+      if (store === grantProgressStore) {
+        return { isComplete: true, hasGrants: false, totalRequired: 0, totalSelected: 0 };
+      }
       return undefined;
     });
 

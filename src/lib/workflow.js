@@ -20,6 +20,11 @@ import { tabs, activeTab, readOnlyTabs } from '../stores/index.js';
 import { finalizeSpellSelection } from '../stores/spellSelection.js';
 import { spellProgress } from '../stores/spellSelection.js';
 import { selectedSpells } from '../stores/spellSelection.js';
+import {
+  finalizeSpellItemChoiceGrants,
+  spellItemChoiceGrantProgress
+} from '../stores/spellItemChoiceGrants.js';
+import { hasPendingSpellItemChoiceGrants } from '../helpers/spellItemChoiceGrants.js';
 
 /**
  * Handles creating container contents for a container item
@@ -756,6 +761,7 @@ export async function handleFinalizeSpells({
   const $actorInGame = get(actorInGame);
   const $isLevelUp = get(isLevelUp);
   const progress = get(spellProgress);
+  const grantProgress = get(spellItemChoiceGrantProgress);
 
   // Prevent multiple clicks
   if (setProcessing) {
@@ -770,10 +776,19 @@ export async function handleFinalizeSpells({
 
   try {
     // Guard: if selection isn't complete, do not advance or error the FSM
-    if (!progress?.isComplete) {
+    if (!progress?.isComplete || grantProgress?.isComplete === false) {
       ui.notifications.warn("Please complete your spell selection before finalizing");
       if (setProcessing) setProcessing(false);
       return;
+    }
+
+    if (grantProgress?.hasGrants) {
+      const grantResult = await finalizeSpellItemChoiceGrants($actorInGame);
+      if (grantResult?.incomplete || grantResult?.failed > 0) {
+        ui.notifications.warn("Please complete feature spell selections before finalizing");
+        if (setProcessing) setProcessing(false);
+        return;
+      }
     }
 
     // If no updates are needed (e.g., level-up gained no new spells), just complete the workflow
@@ -959,7 +974,8 @@ export async function handleAdvancementCompletion(context) {
   }
 
   const spellcaster = isSpellcaster(actor);
-  console.log('[GAS][handleAdvancementCompletion] enableEquipment:', enableEquipment, 'enableShop:', enableShop, 'enableSpells:', enableSpells, 'isSpellcaster:', spellcaster, 'actor:', actor?.name, actor);
+  const hasFeatureSpellGrants = enableSpells && hasPendingSpellItemChoiceGrants(actor);
+  console.log('[GAS][handleAdvancementCompletion] enableEquipment:', enableEquipment, 'enableShop:', enableShop, 'enableSpells:', enableSpells, 'isSpellcaster:', spellcaster, 'hasFeatureSpellGrants:', hasFeatureSpellGrants, 'actor:', actor?.name, actor);
 
   if (!enableEquipment && !enableShop && !enableSpells) {
     console.log('[GAS][handleAdvancementCompletion] All features disabled, returning completed');
@@ -973,8 +989,8 @@ export async function handleAdvancementCompletion(context) {
     console.log('[GAS][handleAdvancementCompletion] Shop enabled, returning shopping');
     return 'shopping';
   }
-  if (enableSpells && spellcaster) {
-    console.log('[GAS][handleAdvancementCompletion] Spells enabled and actor is spellcaster, returning selecting_spells');
+  if (enableSpells && (spellcaster || hasFeatureSpellGrants)) {
+    console.log('[GAS][handleAdvancementCompletion] Spells enabled and actor needs spell tab, returning selecting_spells');
     return 'selecting_spells';
   }
   console.log('[GAS][handleAdvancementCompletion] Fallback, returning completed');

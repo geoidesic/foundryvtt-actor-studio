@@ -15,7 +15,20 @@ vi.mock('svelte/store', () => ({
       return () => {};
     })
   }),
+  derived: (stores, fn) => ({
+    set: vi.fn(),
+    update: vi.fn(),
+    subscribe: vi.fn((cb) => {
+      if (typeof cb === 'function') cb(typeof fn === 'function' ? fn([]) : null);
+      return () => {};
+    })
+  }),
   get: vi.fn((store) => store?.value || [])
+}));
+
+vi.mock('~/src/helpers/advancementSubclassDelegation', () => ({
+  shouldDelegateSubclassAdvancement: vi.fn(() => false),
+  getSubclassDelegatedNoticeKey: vi.fn(() => 'AdvancementTab.SubclassDelegatedNotice')
 }));
 
 vi.mock('~/src/helpers/constants', () => ({

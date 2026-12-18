@@ -8,6 +8,7 @@ import { actorInGame, startingWealthChoice } from '~/src/stores/storeDefinitions
 import { handleAdvancementCompletion } from '~/src/lib/workflow.js';
 import { destroyAdvancementManagers } from '~/src/helpers/AdvancementManager';
 import { getSpellLimitsForClassLevel } from '~/src/helpers/spellProgression';
+import { hasPendingSpellItemChoiceGrants } from '~/src/helpers/spellItemChoiceGrants';
 import Finity from 'finity';
 
 function classHasSpellSelectionAtLevel(classIdentifier, level, rulesVersion) {
@@ -81,7 +82,7 @@ export const workflowFSMContext = {
   _shouldShowSpellSelection: function (inGameActor) {
     const enableSpellSelection = safeGetSetting(MODULE_ID, 'enableSpellSelection', false);
     if (!enableSpellSelection) return false;
-    
+
     // Always prioritize the passed inGameActor parameter if it's provided and valid
     let actorForDecision = inGameActor;
     
@@ -97,6 +98,12 @@ export const workflowFSMContext = {
     }
     
     if (!actorForDecision) return false;
+
+    // Feature/feat spell ItemChoice grants (#176) — e.g. Magic Initiate on a non-caster
+    if (hasPendingSpellItemChoiceGrants(actorForDecision)) {
+      window.GAS.log.d('[WORKFLOW] Showing spell selection for pending feature spell grants');
+      return true;
+    }
     
     // Check for spellcasting in multiple ways:
     // 1. Class-based spellcasting (base classes like Wizard, Cleric)

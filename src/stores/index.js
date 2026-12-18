@@ -309,6 +309,11 @@ export function resetStores() {
     }).catch(error => {
       window.GAS?.log?.w?.('[resetStores] Failed to clear spell selection stores:', error);
     });
+    import('~/src/stores/spellItemChoiceGrants').then(({ clearSpellItemChoiceGrantState }) => {
+      clearSpellItemChoiceGrantState();
+    }).catch(error => {
+      window.GAS?.log?.w?.('[resetStores] Failed to clear spell item choice grant stores:', error);
+    });
   } catch (error) {
     window.GAS?.log?.w?.('[resetStores] Error importing spell selection module:', error);
   }

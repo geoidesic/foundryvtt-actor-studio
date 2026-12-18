@@ -10,6 +10,10 @@
     spellLimits, currentSpellCounts
   } from '~/src/stores/spellSelection';
   import {
+    pendingSpellItemChoiceGrants,
+    refreshPendingSpellItemChoiceGrants
+  } from '~/src/stores/spellItemChoiceGrants';
+  import {
     determineSpellListClass,
     resolveSpellListClassForSelection,
     resolveSpellSourceClassIdentifier
@@ -17,12 +21,19 @@
   import SpellCounterGrid from '~/src/components/atoms/dnd5e/SpellCounterGrid.svelte';
   import SelectedSpellsPanel from '~/src/components/molecules/dnd5e/Spells/SelectedSpellsPanel.svelte';
   import AvailableSpellsPanel from '~/src/components/molecules/dnd5e/Spells/AvailableSpellsPanel.svelte';
+  import SpellItemChoiceGrantsPanel from '~/src/components/molecules/dnd5e/Spells/SpellItemChoiceGrantsPanel.svelte';
   import {
     getSpellActivationDisplay,
     getSpellComponentsDisplay
   } from '~/src/helpers/spellLoading';
+  import {
+    resolveSpellListMembership,
+    isSpellAllowedByListMembership,
+    collectModuleSpellListPageUuids
+  } from '~/src/helpers/spellListJournalFilter';
   
   const actor = getContext("#doc");
+  let grantListMembershipCache = new Map();
   
   let loading = true;
   let keywordFilter = '';
@@ -227,10 +238,12 @@
     : $spellLimits.spells;
 
   // Check if this is a level-up with no new auto-selected spells and no cantrip updates.
+  // Feature/feat ItemChoice grants (#176) still need the Spells tab when present.
   $: isLevelUpWithNoSpellUpdates = $isLevelUp
     && hasAllSpellsAccess
     && autoPopulateEligibleSpellCount === 0
-    && $spellLimits.cantrips === 0;
+    && $spellLimits.cantrips === 0
+    && !($pendingSpellItemChoiceGrants?.length);
 
   $: shouldShowAllSpellsNotice = hasAllSpellsAccess && !isLevelUpWithNoSpellUpdates;
 
@@ -437,35 +450,68 @@
     return 0;
   }
 
+  function filterSpellForGrant(spell, grant) {
+    if (!spell || !grant) return false;
+    const level = spell.system?.level ?? 0;
+    if (grant.levelRange) {
+      if (level < grant.levelRange.min || level > grant.levelRange.max) return false;
+    }
+    const lists = grant.spellLists || [];
+    if (!lists.length) return true;
+    const cacheKey = lists.slice().sort().join('|');
+    const membership = grantListMembershipCache.get(cacheKey);
+    if (!membership?.hasLists) {
+      // Membership not ready yet — allow by identifier labels as soft fallback
+      const labels = (spell.labels?.classes || []).map((c) => String(c).toLowerCase());
+      if (labels.length) {
+        return lists.some((id) => labels.some((l) => l.includes(id)));
+      }
+      return true;
+    }
+    return isSpellAllowedByListMembership(spell, membership, true);
+  }
+
   // Fetch spells when component mounts
   onMount(async () => {
     loading = true;
     
     // Initialize spell selection with current actor
     initializeSpellSelection($actor);
+
+    const grants = refreshPendingSpellItemChoiceGrants($actor);
+    const grantLists = [...new Set(grants.flatMap((g) => g.spellLists || []))];
+
+    // Merge class + feature spell lists so Magic Initiate pools are available
+    const classIds = Array.isArray(characterClassName)
+      ? characterClassName
+      : (characterClassName ? [characterClassName] : []);
+    const loadIds = [...new Set([
+      ...classIds.map((id) => String(id || '').toLowerCase()).filter(Boolean),
+      ...grantLists
+    ])];
+
+    for (const grant of grants) {
+      const lists = grant.spellLists || [];
+      if (!lists.length) continue;
+      const cacheKey = lists.slice().sort().join('|');
+      if (grantListMembershipCache.has(cacheKey)) continue;
+      try {
+        const membership = await resolveSpellListMembership({
+          classIdentifiers: lists,
+          pageUuids: collectModuleSpellListPageUuids()
+        });
+        grantListMembershipCache.set(cacheKey, membership);
+      } catch (error) {
+        window.GAS?.log?.w?.('[SPELLS] Failed grant spell-list membership:', error);
+      }
+    }
     
-    // Load available spells with character class filtering
+    // Load available spells with character class + feature grant filtering
     // Note: This might be overridden by LevelUpStateMachine, but we need it for character creation
-    await loadAvailableSpells(characterClassName);
-    
-    // Debug logging
-    // window.GAS.log.d(`[SPELLS DEBUG] Loaded spells:`, {
-    //   totalSpells: $availableSpells.length,
-    //   effectiveCharacterLevel,
-    //   storeMaxSpellLevel: $maxSpellLevel,
-    //   calculatedMaxSpellLevel,
-    //   effectiveMaxSpellLevel,
-    //   characterClassName,
-    //   spellLimits,
-    //   sampleSpells: $availableSpells.slice(0, 5).map(s => ({
-    //     name: s.name,
-    //     level: s.system?.level,
-    //     classes: s.labels?.classes || []
-    //   }))
-    // });
+    await loadAvailableSpells(loadIds.length === 1 ? loadIds[0] : (loadIds.length ? loadIds : characterClassName));
     
     loading = false;
-    window.GAS.log.d('[SPELLS] Component mounted, loading set to false, availableSpells count:', $availableSpells.length);
+    window.GAS.log.d('[SPELLS] Component mounted, loading set to false, availableSpells count:', $availableSpells.length, 'grants:', $pendingSpellItemChoiceGrants.length);
 
     // Find the actual scrolling container (section.a from PCAppShell)
     const scrollingContainer = document.querySelector('#foundryvtt-actor-studio-pc-sheet section.a');
@@ -651,7 +697,9 @@
   $: cantripCountAtLimit = $currentSpellCounts.cantrips >= $spellLimits.cantrips
   $: spellCountAtLimit = effectiveSelectedSpellCount >= displaySpellLimit
   $: shouldHideSpellSearch = hasAllSpellsAccess && spellCountAtLimit
-  $: shouldHideAvailableSpellsPanel = hasAllSpellsAccess && spellCountAtLimit && $spellLimits.cantrips === 0
+  $: hasClassSpellPicks = Boolean($spellLimits.cantrips || displaySpellLimit)
+  $: shouldHideAvailableSpellsPanel = (hasAllSpellsAccess && spellCountAtLimit && $spellLimits.cantrips === 0)
+    || !hasClassSpellPicks
 </script>
 
 <template lang="pug">
@@ -684,19 +732,25 @@ spells-tab-container(clas:readonlys="{isDisabled}")
           p 
             em Note: You still need to select your cantrips as they cannot be changed later.
   +if("!isDisabled")
-    .sticky-header(class:hidden="{!scrolled}")
-      SpellCounterGrid(
-        cantripLabel="{t('Spells.Cantrips')}"
-        spellLabel="{t('Spells.Spells')}"
-        cantripCount="{$currentSpellCounts.cantrips}"
-        cantripLimit="{$spellLimits.cantrips}"
-        spellCount="{effectiveSelectedSpellCount}"
-        spellLimit="{uiSpellLimit}"
-        cantripCountAtLimit="{cantripCountAtLimit}"
-        spellCountAtLimit="{spellCountAtLimit}"
-      )
+    +if("hasClassSpellPicks")
+      .sticky-header(class:hidden="{!scrolled}")
+        SpellCounterGrid(
+          cantripLabel="{t('Spells.Cantrips')}"
+          spellLabel="{t('Spells.Spells')}"
+          cantripCount="{$currentSpellCounts.cantrips}"
+          cantripLimit="{$spellLimits.cantrips}"
+          spellCount="{effectiveSelectedSpellCount}"
+          spellLimit="{uiSpellLimit}"
+          cantripCountAtLimit="{cantripCountAtLimit}"
+          spellCountAtLimit="{spellCountAtLimit}"
+        )
     .spells-tab
-      +if("$spellLimits.cantrips || displaySpellLimit")
+      SpellItemChoiceGrantsPanel(
+        availableSpells="{$availableSpells}"
+        isDisabled="{isDisabled}"
+        filterSpellForGrant="{filterSpellForGrant}"
+      )
+      +if("hasClassSpellPicks")
         SelectedSpellsPanel(
           scrolled="{scrolled}"
           cantripCountAtLimit="{cantripCountAtLimit}"
@@ -714,29 +768,30 @@ spells-tab-container(clas:readonlys="{isDisabled}")
           getSchoolName="{getSchoolName}"
         )
 
-      AvailableSpellsPanel(
-        className="{displayClassName}"
-        loading="{loading}"
-        isDisabled="{isDisabled}"
-        shouldHideAvailableSpellsPanel="{shouldHideAvailableSpellsPanel}"
-        shouldHideSpellSearch="{shouldHideSpellSearch}"
-        keywordFilter="{keywordFilter}"
-        filteredSpells="{filteredSpells}"
-        spellLevels="{spellLevels}"
-        spellsByLevel="{spellsByLevel}"
-        expandedLevels="{expandedLevels}"
-        cantripCountAtLimit="{cantripCountAtLimit}"
-        spellCountAtLimit="{spellCountAtLimit}"
-        hasAllSpellsAccess="{hasAllSpellsAccess}"
-        spellCountAtLimitForNotice="{spellCountAtLimit}"
-        onKeywordFilter="{handleKeywordFilter}"
-        toggleSpellLevel="{toggleSpellLevel}"
-        addToSelection="{addToSelection}"
-        getEnrichedName="{getEnrichedName}"
-        getSchoolName="{getSchoolName}"
-        getCastingTimeDisplay="{getCastingTimeDisplay}"
-        getComponentsDisplay="{getComponentsDisplay}"
-      )
+      +if("hasClassSpellPicks")
+        AvailableSpellsPanel(
+          className="{displayClassName}"
+          loading="{loading}"
+          isDisabled="{isDisabled}"
+          shouldHideAvailableSpellsPanel="{shouldHideAvailableSpellsPanel}"
+          shouldHideSpellSearch="{shouldHideSpellSearch}"
+          keywordFilter="{keywordFilter}"
+          filteredSpells="{filteredSpells}"
+          spellLevels="{spellLevels}"
+          spellsByLevel="{spellsByLevel}"
+          expandedLevels="{expandedLevels}"
+          cantripCountAtLimit="{cantripCountAtLimit}"
+          spellCountAtLimit="{spellCountAtLimit}"
+          hasAllSpellsAccess="{hasAllSpellsAccess}"
+          spellCountAtLimitForNotice="{spellCountAtLimit}"
+          onKeywordFilter="{handleKeywordFilter}"
+          toggleSpellLevel="{toggleSpellLevel}"
+          addToSelection="{addToSelection}"
+          getEnrichedName="{getEnrichedName}"
+          getSchoolName="{getSchoolName}"
+          getCastingTimeDisplay="{getCastingTimeDisplay}"
+          getComponentsDisplay="{getComponentsDisplay}"
+        )
 </template>
 
 <style lang="sass">
