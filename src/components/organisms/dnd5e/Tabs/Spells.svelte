@@ -83,11 +83,12 @@
       return classStoreSpellLists;
     }
 
-    // Fallback: use actor-derived spell list, then class system identifier, then display name.
+    // Fallback: actor-derived spell list, then class identifier/name.
+    // Never default to a real class (e.g. bard) — that falsely loads/warns on fighters.
     return determineSpellListClass($actor)
       || $characterClass?.system?.identifier
       || $characterClass?.name
-      || 'bard';
+      || null;
   })();
 
   $: sourceClassIdentifier = resolveSpellSourceClassIdentifier({
@@ -459,7 +460,11 @@
     return true;
   }
 
+  let spellLoadGeneration = 0;
+
   async function loadSpellsForActorAndGrants(activeActor) {
+    const loadGeneration = ++spellLoadGeneration;
+    const isCancelled = () => loadGeneration !== spellLoadGeneration;
     loading = true;
     try {
       if (activeActor) {
@@ -495,7 +500,9 @@
         // pack spells; per-grant levelRange still filters in the panel.
         loadIds = null;
       } else {
-        loadIds = normalizedClassIds;
+        // Teardown / non-caster with no grants: do not load a fallback class list
+        // (previously defaulted to bard and warned after Actor Studio closed).
+        loadIds = [];
       }
 
       window.GAS?.log?.d?.('[SPELLS] Loading spells for grants/class', {
@@ -505,15 +512,20 @@
         classHasSpellPicksNow
       });
 
+      if (isCancelled()) return;
+
       if (loadIds === null) {
-        await loadAvailableSpells(null);
+        await loadAvailableSpells(null, { isCancelled });
       } else if (loadIds.length) {
-        await loadAvailableSpells(loadIds.length === 1 ? loadIds[0] : loadIds);
+        await loadAvailableSpells(
+          loadIds.length === 1 ? loadIds[0] : loadIds,
+          { isCancelled }
+        );
       } else {
         availableSpells.set([]);
       }
     } finally {
-      loading = false;
+      if (!isCancelled()) loading = false;
     }
   }
 
@@ -565,6 +577,9 @@
   });
 
   onDestroy(() => {
+    // Invalidate in-flight loads so late CompendiumBrowser results cannot toast
+    // after Actor Studio has already closed.
+    spellLoadGeneration += 1;
     if (cleanup) {
       cleanup();
     }

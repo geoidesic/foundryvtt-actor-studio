@@ -1034,7 +1034,12 @@ export function initializeSpellSelection(actor) {
 }
 
 // Function to fetch spells from compendiums with hybrid approach for class filtering
-export async function loadAvailableSpells(characterClassName = null) {
+export async function loadAvailableSpells(characterClassName = null, options = {}) {
+  const {
+    notifyMissingSources = true,
+    isCancelled = () => false
+  } = options || {};
+
   try {
     // Get spell compendium sources from settings
     const packs = getPacksFromSettings("spells");
@@ -1048,11 +1053,13 @@ export async function loadAvailableSpells(characterClassName = null) {
     });
 
     if (!packs || packs.length === 0) {
-      availableSpells.set([]);
+      if (!isCancelled()) availableSpells.set([]);
       console.warn("[SPELLS DEBUG] No spell compendiums configured in settings");
       // window.GAS.log.d("[SPELLS DEBUG] No spell compendiums configured");
       return;
     }
+
+    if (isCancelled()) return;
 
     // window.GAS.log.d('[SPELLS DEBUG] Loading spells, character class:', characterClassName);
 
@@ -1110,6 +1117,7 @@ export async function loadAvailableSpells(characterClassName = null) {
       });
 
       if (cbResult.ok) {
+        if (isCancelled()) return;
         usedCompendiumBrowser = true;
         allSpells.push(...cbResult.spells);
         // Multi-list loads (e.g. Magic Initiate C/D/W) often report edition-rename
@@ -1117,7 +1125,7 @@ export async function loadAvailableSpells(characterClassName = null) {
         const listCount = Array.isArray(characterClassName)
           ? characterClassName.filter(Boolean).length
           : (characterClassName ? 1 : 0);
-        if (listCount <= 1) {
+        if (!isCancelled() && notifyMissingSources && listCount <= 1) {
           warnAboutMissingSpellSources(cbResult.missing, characterClassName);
         } else if (cbResult.missing?.missingCount) {
           window.GAS.log.d('[SPELLS] Multi-list missing SpellList entries (UI warn suppressed):', {
@@ -1371,6 +1379,8 @@ export async function loadAvailableSpells(characterClassName = null) {
       return a.name.localeCompare(b.name);
     });
 
+    if (isCancelled()) return;
+
     // Update the store with spells
     availableSpells.set(uniqueSpells);
     window.GAS.log.d('[SPELLS] Final loaded spells:', uniqueSpells.length);
@@ -1390,7 +1400,7 @@ export async function loadAvailableSpells(characterClassName = null) {
 
   } catch (error) {
     console.error("Error loading available spells:", error);
-    availableSpells.set([]);
+    if (!isCancelled()) availableSpells.set([]);
   }
 }
 

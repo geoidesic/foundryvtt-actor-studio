@@ -24,8 +24,39 @@
   let activeGrantKey = '';
 
   $: grants = $pendingSpellItemChoiceGrants || [];
+  // Read the store in reactive decls so Map updates invalidate the template.
   $: selections = $spellItemChoiceGrantSelections;
-  $: incompleteGrants = grants.filter((g) => selectedFor(g).length < (g.remaining || 0));
+  // Fingerprint Map contents — Svelte often misses Map.get mutations otherwise.
+  $: selectionEpoch = (() => {
+    let n = 0;
+    for (const spells of selections.values()) n += (spells?.length || 0);
+    return `${selections.size}:${n}`;
+  })();
+
+  function selectedFor(grant, map = selections) {
+    if (!grant) return [];
+    return map.get(grant.key) || [];
+  }
+
+  function spellIdentity(spell) {
+    return spell?.uuid || spell?.flags?.dnd5e?.sourceId || spell?.id || '';
+  }
+
+  function isSelectedIn(grant, spell, map = selections) {
+    const uuid = spellIdentity(spell);
+    if (!uuid) return false;
+    return selectedFor(grant, map).some((s) => spellIdentity(s) === uuid);
+  }
+
+  function atLimit(grant, map = selections) {
+    return selectedFor(grant, map).length >= (grant.remaining || 0);
+  }
+
+  $: incompleteGrants = (() => {
+    void selectionEpoch;
+    return grants.filter((g) => selectedFor(g).length < (g.remaining || 0));
+  })();
+
   // Resolve tab without writing back into activeGrantKey (avoids Svelte cycle).
   $: activeGrant = (
     grants.find((g) => g.key === activeGrantKey)
@@ -34,16 +65,8 @@
     || null
   );
 
-  function selectedFor(grant) {
-    if (!grant) return [];
-    return selections.get(grant.key) || [];
-  }
-
-  function atLimit(grant) {
-    return selectedFor(grant).length >= (grant.remaining || 0);
-  }
-
-  function allSelected() {
+  $: selectedRows = (() => {
+    void selectionEpoch;
     const rows = [];
     for (const grant of grants) {
       for (const spell of selectedFor(grant)) {
@@ -51,38 +74,44 @@
       }
     }
     return rows;
-  }
+  })();
 
-  function candidates(grant) {
-    if (!grant) return [];
+  $: grantCounts = (() => {
+    void selectionEpoch;
+    const counts = {};
+    for (const grant of grants) {
+      counts[grant.key] = selectedFor(grant).length;
+    }
+    return counts;
+  })();
+
+  $: activeCandidates = (() => {
+    void selectionEpoch;
+    void keywordFilter;
+    void availableSpells;
+    if (!activeGrant) return [];
     const keyword = keywordFilter.trim().toLowerCase();
     return (availableSpells || []).filter((spell) => {
-      if (!filterSpellForGrant(spell, grant)) return false;
-      if (isSelected(grant, spell)) return false;
+      if (!filterSpellForGrant(spell, activeGrant)) return false;
+      if (isSelectedIn(activeGrant, spell)) return false;
       if (!keyword) return true;
       return String(spell?.name || '').toLowerCase().includes(keyword);
     });
-  }
+  })();
 
-  function spellsByLevel(grant) {
+  $: activeSpellsByLevel = (() => {
     const grouped = {};
-    for (const spell of candidates(grant)) {
+    for (const spell of activeCandidates) {
       const level = spell.system?.level || 0;
       const label = level === 0 ? t('Spells.Cantrips') : `${t('Spells.Level')} ${level}`;
       if (!grouped[label]) grouped[label] = [];
       grouped[label].push(spell);
     }
     return grouped;
-  }
+  })();
 
-  function levelKeys(grant) {
-    return Object.keys(spellsByLevel(grant));
-  }
-
-  function isSelected(grant, spell) {
-    const uuid = spell?.uuid || spell?.flags?.dnd5e?.sourceId;
-    return selectedFor(grant).some((s) => (s?.uuid || s?.flags?.dnd5e?.sourceId) === uuid);
-  }
+  $: activeLevelKeys = Object.keys(activeSpellsByLevel);
+  $: activeAtLimit = activeGrant ? atLimit(activeGrant) : true;
 
   function toggleLevel(spellLevel) {
     expandedLevels = { ...expandedLevels, [spellLevel]: !expandedLevels[spellLevel] };
@@ -120,12 +149,12 @@
             type="button"
             class="grant-tab"
             class:active={activeGrant?.key === grant.key}
-            class:complete={atLimit(grant)}
+            class:complete={(grantCounts[grant.key] || 0) >= grant.remaining}
             disabled={isDisabled}
             on:click={() => selectGrantTab(grant)}
           >
             <span class="tab-title">{grant.title}</span>
-            <span class="tab-count">{selectedFor(grant).length}/{grant.remaining}</span>
+            <span class="tab-count">{grantCounts[grant.key] || 0}/{grant.remaining}</span>
           </button>
         {/each}
       </div>
@@ -134,11 +163,11 @@
     <div class="grant-panels">
       <div class="left-panel selected-spells">
         <h3>{t('Spells.SelectedSpells')}</h3>
-        {#if allSelected().length === 0}
+        {#if selectedRows.length === 0}
           <p class="empty-state">{t('Spells.NoSpellsSelected')}</p>
         {:else}
           <ul class="blank selected-rows">
-            {#each allSelected() as row (row.spell.uuid || row.spell.id)}
+            {#each selectedRows as row (spellIdentity(row.spell) || row.spell.name)}
               <li class="flexrow spell-row">
                 <img class="spell-icon cover" src={row.spell.img} alt="" />
                 <div class="flex1 spell-info">
@@ -171,7 +200,7 @@
           </h3>
           <p class="active-grant-label">{activeGrant.itemName}: {activeGrant.title}</p>
 
-          {#if !loading && !atLimit(activeGrant)}
+          {#if !loading && !activeAtLimit}
             <div class="filter-container mb-sm">
               <input
                 class="keyword-filter"
@@ -183,23 +212,23 @@
             </div>
           {/if}
 
-          {#if atLimit(activeGrant)}
+          {#if activeAtLimit}
             <p class="empty-state">{t('Spells.GrantSelectionComplete')}</p>
           {:else if loading}
             <p class="loading">{t('Spells.Loading')}</p>
-          {:else if candidates(activeGrant).length === 0}
+          {:else if activeCandidates.length === 0}
             <p class="empty-state">{t('Spells.NoSpells')}</p>
           {:else}
-            {#each levelKeys(activeGrant) as spellLevel}
+            {#each activeLevelKeys as spellLevel}
               <div class="spell-level-group">
                 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
                 <h4 class="left mt-sm flexrow spell-level-header pointer" on:click={() => toggleLevel(spellLevel)}>
                   <span class="flex0 mr-xs">{isExpanded(spellLevel) ? '[-]' : '[+]'}</span>
-                  <span class="flex1">{spellLevel} ({spellsByLevel(activeGrant)[spellLevel].length})</span>
+                  <span class="flex1">{spellLevel} ({activeSpellsByLevel[spellLevel].length})</span>
                 </h4>
                 {#if isExpanded(spellLevel)}
                   <ul class="blank spell-rows">
-                    {#each spellsByLevel(activeGrant)[spellLevel] as spell (spell.uuid || spell._id)}
+                    {#each activeSpellsByLevel[spellLevel] as spell (spell.uuid || spell._id || spell.name)}
                       <li class="flexrow spell-row">
                         <div class="flex0 spell-details">
                           <img class="spell-icon cover" src={spell.img} alt={spell.name} />
@@ -227,7 +256,7 @@
                           <button
                             type="button"
                             class="add-btn"
-                            disabled={isDisabled || atLimit(activeGrant)}
+                            disabled={isDisabled || activeAtLimit}
                             on:click={() => addSpellToItemChoiceGrant(activeGrant.key, spell, activeGrant.remaining)}
                           >
                             <i class="fas fa-plus"></i>
