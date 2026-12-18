@@ -5,7 +5,8 @@
   import { MODULE_ID } from '~/src/helpers/constants';
   import { localize as t, enrichHTML } from "~/src/helpers/Utility";
   import { getContext, onDestroy, onMount, tick } from "svelte";
-  import { availableSpells, selectedSpells, maxSpellLevel, 
+  import {
+    availableSpells, selectedSpells, maxSpellLevel,
     initializeSpellSelection, loadAvailableSpells, addSpell, removeSpell,
     spellLimits, currentSpellCounts
   } from '~/src/stores/spellSelection';
@@ -13,6 +14,7 @@
     pendingSpellItemChoiceGrants,
     refreshPendingSpellItemChoiceGrants
   } from '~/src/stores/spellItemChoiceGrants';
+  import { actorInGame } from '~/src/stores/storeDefinitions';
   import {
     determineSpellListClass,
     resolveSpellListClassForSelection,
@@ -26,14 +28,10 @@
     getSpellActivationDisplay,
     getSpellComponentsDisplay
   } from '~/src/helpers/spellLoading';
-  import {
-    resolveSpellListMembership,
-    isSpellAllowedByListMembership,
-    collectModuleSpellListPageUuids
-  } from '~/src/helpers/spellListJournalFilter';
-  
   const actor = getContext("#doc");
-  let grantListMembershipCache = new Map();
+
+  // Prefer the in-game actor (post-advancement) over #doc, which can lag during creation.
+  $: spellActor = $actorInGame || $actor;
   
   let loading = true;
   let keywordFilter = '';
@@ -452,66 +450,104 @@
 
   function filterSpellForGrant(spell, grant) {
     if (!spell || !grant) return false;
+    // List membership is applied when loading availableSpells for grant lists.
+    // Only enforce the advancement's spell level restriction here.
     const level = spell.system?.level ?? 0;
     if (grant.levelRange) {
       if (level < grant.levelRange.min || level > grant.levelRange.max) return false;
     }
-    const lists = grant.spellLists || [];
-    if (!lists.length) return true;
-    const cacheKey = lists.slice().sort().join('|');
-    const membership = grantListMembershipCache.get(cacheKey);
-    if (!membership?.hasLists) {
-      // Membership not ready yet — allow by identifier labels as soft fallback
-      const labels = (spell.labels?.classes || []).map((c) => String(c).toLowerCase());
-      if (labels.length) {
-        return lists.some((id) => labels.some((l) => l.includes(id)));
+    return true;
+  }
+
+  async function loadSpellsForActorAndGrants(activeActor) {
+    loading = true;
+    try {
+      if (activeActor) {
+        initializeSpellSelection(activeActor);
       }
-      return true;
+
+      const grants = refreshPendingSpellItemChoiceGrants(activeActor);
+      const grantLists = [...new Set(grants.flatMap((g) => g.spellLists || []).filter(Boolean))];
+
+      const classIds = Array.isArray(characterClassName)
+        ? characterClassName
+        : (characterClassName ? [characterClassName] : []);
+      const normalizedClassIds = classIds
+        .map((id) => String(id || '').toLowerCase())
+        .filter(Boolean);
+
+      // Fighter + Magic Initiate: load grant lists only (class has no spell list).
+      // Caster + grants: merge both.
+      // Never fall back to a non-caster class id when grants are pending — that
+      // yields an empty pool and "No spells available".
+      const classHasSpellPicksNow = Boolean(
+        ($spellLimits?.cantrips || 0) > 0
+        || ($spellLimits?.spells || 0) > 0
+        || $spellLimits?.hasAllSpells
+      );
+      let loadIds;
+      if (classHasSpellPicksNow) {
+        loadIds = [...new Set([...normalizedClassIds, ...grantLists])];
+      } else if (grantLists.length) {
+        loadIds = grantLists;
+      } else if (grants.length) {
+        // Grants without list ids (allowDrops / unreadable restriction): load all
+        // pack spells; per-grant levelRange still filters in the panel.
+        loadIds = null;
+      } else {
+        loadIds = normalizedClassIds;
+      }
+
+      window.GAS?.log?.d?.('[SPELLS] Loading spells for grants/class', {
+        loadIds,
+        grantLists,
+        grantCount: grants.length,
+        classHasSpellPicksNow
+      });
+
+      if (loadIds === null) {
+        await loadAvailableSpells(null);
+      } else if (loadIds.length) {
+        await loadAvailableSpells(loadIds.length === 1 ? loadIds[0] : loadIds);
+      } else {
+        availableSpells.set([]);
+      }
+    } finally {
+      loading = false;
     }
-    return isSpellAllowedByListMembership(spell, membership, true);
+  }
+
+  let lastGrantSpellLoadKey = '';
+
+  // Keep grants in sync when the in-game actor lands after advancements,
+  // and reload spell pools when grant lists appear/change.
+  $: if (spellActor) {
+    refreshPendingSpellItemChoiceGrants(spellActor);
+    const grantListsKey = ($pendingSpellItemChoiceGrants || [])
+      .flatMap((g) => g.spellLists || [])
+      .slice()
+      .sort()
+      .join('|');
+    const loadKey = `${spellActor.id || spellActor.name || ''}:${grantListsKey}`;
+    if (loadKey && loadKey !== lastGrantSpellLoadKey) {
+      lastGrantSpellLoadKey = loadKey;
+      loadSpellsForActorAndGrants(spellActor);
+    }
   }
 
   // Fetch spells when component mounts
   onMount(async () => {
-    loading = true;
-    
-    // Initialize spell selection with current actor
-    initializeSpellSelection($actor);
-
-    const grants = refreshPendingSpellItemChoiceGrants($actor);
-    const grantLists = [...new Set(grants.flatMap((g) => g.spellLists || []))];
-
-    // Merge class + feature spell lists so Magic Initiate pools are available
-    const classIds = Array.isArray(characterClassName)
-      ? characterClassName
-      : (characterClassName ? [characterClassName] : []);
-    const loadIds = [...new Set([
-      ...classIds.map((id) => String(id || '').toLowerCase()).filter(Boolean),
-      ...grantLists
-    ])];
-
-    for (const grant of grants) {
-      const lists = grant.spellLists || [];
-      if (!lists.length) continue;
-      const cacheKey = lists.slice().sort().join('|');
-      if (grantListMembershipCache.has(cacheKey)) continue;
-      try {
-        const membership = await resolveSpellListMembership({
-          classIdentifiers: lists,
-          pageUuids: collectModuleSpellListPageUuids()
-        });
-        grantListMembershipCache.set(cacheKey, membership);
-      } catch (error) {
-        window.GAS?.log?.w?.('[SPELLS] Failed grant spell-list membership:', error);
-      }
-    }
-    
-    // Load available spells with character class + feature grant filtering
-    // Note: This might be overridden by LevelUpStateMachine, but we need it for character creation
-    await loadAvailableSpells(loadIds.length === 1 ? loadIds[0] : (loadIds.length ? loadIds : characterClassName));
-    
-    loading = false;
-    window.GAS.log.d('[SPELLS] Component mounted, loading set to false, availableSpells count:', $availableSpells.length, 'grants:', $pendingSpellItemChoiceGrants.length);
+    lastGrantSpellLoadKey = '';
+    await loadSpellsForActorAndGrants(spellActor);
+    lastGrantSpellLoadKey = `${spellActor?.id || spellActor?.name || ''}:${
+      ($pendingSpellItemChoiceGrants || []).flatMap((g) => g.spellLists || []).slice().sort().join('|')
+    }`;
+    window.GAS.log.d('[SPELLS] Component mounted, availableSpells:', $availableSpells.length, 'grants:', $pendingSpellItemChoiceGrants.length, {
+      actorName: spellActor?.name,
+      actorInGame: $actorInGame?.name,
+      docActor: $actor?.name,
+      grantLists: ($pendingSpellItemChoiceGrants || []).map((g) => g.spellLists)
+    });
 
     // Find the actual scrolling container (section.a from PCAppShell)
     const scrollingContainer = document.querySelector('#foundryvtt-actor-studio-pc-sheet section.a');
@@ -745,9 +781,14 @@ spells-tab-container(clas:readonlys="{isDisabled}")
           spellCountAtLimit="{spellCountAtLimit}"
         )
     .spells-tab
+      +if("!loading && !hasClassSpellPicks && !($pendingSpellItemChoiceGrants?.length)")
+        .info-message
+          p {t('Spells.NoFeatureSpellGrantsFound')}
       SpellItemChoiceGrantsPanel(
         availableSpells="{$availableSpells}"
         isDisabled="{isDisabled}"
+        loading="{loading}"
+        fillLayout="{!hasClassSpellPicks}"
         filterSpellForGrant="{filterSpellForGrant}"
       )
       +if("hasClassSpellPicks")
