@@ -225,7 +225,11 @@
   .relative
     position: relative
 
-  .flexrow
+  // Beat Foundry 12 `.application .flexrow { align-items: center }` (equal
+  // specificity to `.GAS .flexrow` alone) so short left-column content
+  // (e.g. side-by-side subclass art) is not vertically centered (#319).
+  .flexrow,
+  &.application .flexrow
     align-items: flex-start
 
   .justify-flexrow-vertical

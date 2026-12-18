@@ -308,9 +308,9 @@ StandardTabLayout(title="{tabTitle}" showTitle="{true}" tabName="race" singlePan
   .description-fill
     overflow-y: auto
     font-size: smaller
+    // No height:auto — see #319
     :global(img)
       max-width: 100%
-      height: auto
 
   :global(.class-tab-single-panel .col-a)
     flex: 1 1 100%
