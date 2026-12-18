@@ -105,12 +105,19 @@
 
   // Class spell progress + feature/feat ItemChoice grants (#176)
   $: spellsTabComplete = ($spellProgress?.progressPercentage === 100)
-    && ($spellItemChoiceGrantProgress?.isComplete !== false);
+    && (!$spellItemChoiceGrantProgress?.hasGrants || Boolean($spellItemChoiceGrantProgress?.isComplete));
   $: spellsTabProgressPercentage = (() => {
     const classPct = $spellProgress?.progressPercentage ?? 100;
     const grantProg = $spellItemChoiceGrantProgress;
     if (!grantProg?.hasGrants) return classPct;
-    return Math.round((classPct + (grantProg.progressPercentage ?? 100)) / 2);
+    // Weight by required picks so incomplete grants cannot read as 100%.
+    const classRequired = $spellProgress?.totalRequired || 0;
+    const grantRequired = grantProg.totalRequired || 0;
+    const totalRequired = classRequired + grantRequired;
+    if (totalRequired <= 0) return grantProg.isComplete ? 100 : 0;
+    const classSelected = Math.min($spellProgress?.totalSelected || 0, classRequired);
+    const grantSelected = grantProg.totalSelected || 0;
+    return Math.round(((classSelected + grantSelected) / totalRequired) * 100);
   })();
 
   // Store references for workflow functions
