@@ -1112,7 +1112,21 @@ export async function loadAvailableSpells(characterClassName = null) {
       if (cbResult.ok) {
         usedCompendiumBrowser = true;
         allSpells.push(...cbResult.spells);
-        warnAboutMissingSpellSources(cbResult.missing, characterClassName);
+        // Multi-list loads (e.g. Magic Initiate C/D/W) often report edition-rename
+        // "misses" that are noise in the UI — keep a console log only.
+        const listCount = Array.isArray(characterClassName)
+          ? characterClassName.filter(Boolean).length
+          : (characterClassName ? 1 : 0);
+        if (listCount <= 1) {
+          warnAboutMissingSpellSources(cbResult.missing, characterClassName);
+        } else if (cbResult.missing?.missingCount) {
+          window.GAS.log.d('[SPELLS] Multi-list missing SpellList entries (UI warn suppressed):', {
+            classIdentifiers: characterClassName,
+            missingCount: cbResult.missing.missingCount,
+            expectedCount: cbResult.missing.expectedCount,
+            foundCount: cbResult.missing.foundCount
+          });
+        }
 
         // Keep homebrew / unassigned spells available when that setting is enabled.
         if (isCustomSpellListFilteringEnabled() && spellListMembership?.hasLists) {
