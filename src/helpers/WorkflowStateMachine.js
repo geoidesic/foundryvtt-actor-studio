@@ -626,12 +626,29 @@ export function createWorkflowStateMachine() {
         
         const { actor } = workflowFSMContext;
         if (actor) {
+          const refreshedActor = actor?.id ? (game.actors?.get(actor.id) || actor) : actor;
+          const ownerName = game.user?.name ?? null;
+
+          // Broadcast after level-1 creation + advancements are fully done.
+          // Distinct from Foundry createActor (compendium imports, etc.).
+          // https://github.com/geoidesic/foundryvtt-actor-studio/issues/317
+          window.GAS.log.d('[WORKFLOW] Firing gas.actorCreated', {
+            actorId: refreshedActor?.id,
+            actorName: refreshedActor?.name,
+            ownerName
+          });
+          Hooks.call('gas.actorCreated', {
+            actor: refreshedActor,
+            actorName: refreshedActor?.name ?? null,
+            ownerName,
+            actorId: refreshedActor?.id ?? null
+          });
+
           // Open actor sheet respecting the configured default from Core Settings.
           // Mirror the level-up v14 approach: explicitly apply the default sheet class
           // so users who have configured a non-dnd5e default (e.g. Tidy5e) see the
           // correct sheet after character creation on all Foundry versions.
           (async () => {
-            const refreshedActor = actor?.id ? (game.actors?.get(actor.id) || actor) : actor;
             try {
               const defaultSheetId = resolveDefaultActorSheetId(refreshedActor);
               if (defaultSheetId) {

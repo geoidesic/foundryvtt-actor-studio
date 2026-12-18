@@ -147,7 +147,8 @@ vi.mock('~/src/helpers/Utility', () => ({ /* all utility functions as vi.fn() */
 - `disableAdvancementCapture` - bypasses D&D 5e advancement workflow
 
 **Hook Events**: Custom hooks for workflow coordination:
-- `gas.openActorStudio`, `gas.close`, `gas.captureAdvancement`
+- `gas.openActorStudio`, `gas.close`, `gas.captureAdvancement`, `gas.actorCreated`
+- `gas.actorCreated` fires once when level-1 creation + advancements complete (not level-up / not Foundry `createActor`); payload: `{ actor, actorName, ownerName, actorId }`
 - Standard FoundryVTT hooks: `renderAdvancementManager`, `renderActorSheet`
 
 **Cross-System Compatibility**: Supports D&D 5e v3.x and v4.x with version-specific handling throughout codebase.
