@@ -364,7 +364,8 @@
   margin-right: 0.5rem
 
 // #306: spell ItemChoice picks move to Spells tab when enableSpellSelection is on
-// (creation and Level Up). Keep Options fieldset (ability / no-replacement).
+// (creation and Level Up). Keep ability select; empty "No Replacement" uses
+// gas-item-choice-no-replace-targets below.
 :global(.gas-advancements form.gas-spell-choice-delegated .items-section),
 :global(.gas-advancements form.gas-spell-choice-delegated .pill-lg[data-action="browse"]),
 :global(.gas-advancements form.gas-spell-choice-delegated [data-action="browse"]),
@@ -378,6 +379,12 @@
   margin: 0.75rem 0
   opacity: 0.9
   font-style: italic
+
+// Lone "No Replacement" with no usable prior-item radios (first pick, or #306).
+:global(.gas-advancements form.gas-item-choice-no-replace-targets .form-group:has(input[name="replace"])),
+:global(.gas-advancements form.gas-item-choice-no-replace-targets .item-name:has(input[name="replace"][value=""])),
+:global(.gas-advancements form.gas-item-choice-no-replace-targets fieldset:has(input[name="replace"]):not(:has([name="ability"])))
+  display: none !important
 
 // #219: subclass pick moves to Class / Level Up when already selected there.
 // Hide browse/delete controls for both ApplicationV1 (5.x) and ApplicationV2 (6.x) SubclassFlow.

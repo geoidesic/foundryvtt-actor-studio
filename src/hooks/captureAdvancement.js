@@ -12,6 +12,7 @@ import {
   getSubclassDelegatedNoticeKey,
   shouldDelegateSubclassAdvancement
 } from '~/src/helpers/advancementSubclassDelegation';
+import { syncEmptyItemChoiceReplacementUi } from '~/src/helpers/itemChoiceReplacementUi';
 import {
   getHitPointAdvancementMode,
   HIT_POINT_ADVANCEMENT_MODES,
@@ -923,8 +924,8 @@ const clearPlayerAdvancementGuardrails = (element) => {
 
 /**
  * When enableSpellSelection is on, hide spell ItemChoice pick UI on Advancements
- * (picks happen on the Spells tab — creation and Level Up). Keep ability /
- * replacement controls visible (#306).
+ * (picks happen on the Spells tab — creation and Level Up). Keep ability select.
+ * Empty / unusable "No Replacement" is handled by syncEmptyItemChoiceReplacementUi.
  *
  * Covers dnd5e 3.3.1 / 5.x ApplicationV1 and 6.x ApplicationV2 form shells.
  */
@@ -971,10 +972,15 @@ const syncDelegatedSpellItemChoiceUi = (element, currentProcess) => {
   });
 };
 
+const syncItemChoiceAdvancementChrome = (element, currentProcess) => {
+  syncDelegatedSpellItemChoiceUi(element, currentProcess);
+  syncEmptyItemChoiceReplacementUi(element);
+};
+
 const applyDelegatedSpellItemChoiceUi = (element, currentProcess) => {
   if (!element?.length || !element[0]) return;
 
-  syncDelegatedSpellItemChoiceUi(element, currentProcess);
+  syncItemChoiceAdvancementChrome(element, currentProcess);
 
   const root = element[0];
   if (root.gasSpellDelegationObserver) {
@@ -983,7 +989,7 @@ const applyDelegatedSpellItemChoiceUi = (element, currentProcess) => {
   }
 
   root.gasSpellDelegationObserver = new MutationObserver(() => {
-    syncDelegatedSpellItemChoiceUi(element, currentProcess);
+    syncItemChoiceAdvancementChrome(element, currentProcess);
   });
   root.gasSpellDelegationObserver.observe(root, { childList: true, subtree: true });
 };
