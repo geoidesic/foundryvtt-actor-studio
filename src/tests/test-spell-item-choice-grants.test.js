@@ -55,6 +55,44 @@ describe('spellItemChoiceGrants', () => {
     expect(spellLevelRangeFromRestriction({ level: 'available' })).toBeNull();
   });
 
+  it('parses SetField-shaped and object-shaped restriction lists', () => {
+    expect(spellListIdentifiersFromRestriction({
+      list: new Set(['class:cleric', 'class:wizard'])
+    })).toEqual(['cleric', 'wizard']);
+    expect(spellListIdentifiersFromRestriction({
+      list: { 0: 'class:druid', 1: 'wizard' }
+    })).toEqual(['druid', 'wizard']);
+  });
+
+  it('falls back to cleric/druid/wizard lists for Magic Initiate without restriction.list', () => {
+    const actor = {
+      items: [{
+        id: 'feat1',
+        name: 'Magic Initiate',
+        type: 'feat',
+        system: {
+          advancement: {
+            cantrips: {
+              _id: 'cantrips',
+              type: 'ItemChoice',
+              title: 'Learn Two Cantrips',
+              configuration: {
+                type: 'spell',
+                choices: { 0: { count: 2, replacement: false } },
+                restriction: { level: '0' },
+                spell: { ability: ['int', 'wis', 'cha'] }
+              },
+              value: { ability: 'wis' }
+            }
+          }
+        }
+      }]
+    };
+    const grants = collectPendingSpellItemChoiceGrants(actor);
+    expect(grants).toHaveLength(1);
+    expect(grants[0].spellLists).toEqual(['cleric', 'druid', 'wizard']);
+  });
+
   it('collects unfilled Magic Initiate-style ItemChoice grants', () => {
     const actor = {
       items: [{
@@ -141,6 +179,61 @@ describe('spellItemChoiceGrants', () => {
     };
 
     expect(collectPendingSpellItemChoiceGrants(actor)).toHaveLength(0);
+  });
+
+  it('reads choices from configuration.toObject (MappingField-safe)', () => {
+    const actor = {
+      name: 'Fighter',
+      items: [{
+        id: 'feat1',
+        name: 'Magic Initiate',
+        type: 'feat',
+        advancement: {
+          byId: {
+            cantrips: {
+              id: 'cantrips',
+              type: 'ItemChoice',
+              title: 'Learn Two Cantrips',
+              configuration: {
+                type: 'spell',
+                // Simulate MappingField: Object.keys(choices) empty, toObject works
+                choices: {
+                  toObject: () => ({ 0: { count: 2, replacement: false } })
+                },
+                toObject: () => ({
+                  type: 'spell',
+                  choices: { 0: { count: 2, replacement: false } },
+                  restriction: {
+                    list: ['class:cleric', 'class:druid', 'class:wizard'],
+                    level: '0'
+                  },
+                  spell: { ability: ['wis'] }
+                }),
+                restriction: {
+                  list: new Set(['class:cleric', 'class:druid', 'class:wizard']),
+                  level: '0'
+                },
+                spell: {}
+              },
+              value: { added: {}, ability: 'wis' },
+              getCounts: (level) => ({ current: 0, max: 2, full: false })
+            }
+          }
+        }
+      }]
+    };
+
+    // Make Object.keys(choices) look empty like some MappingField wrappers
+    Object.defineProperty(actor.items[0].advancement.byId.cantrips.configuration, 'choices', {
+      value: {
+        toObject: () => ({ 0: { count: 2, replacement: false } })
+      },
+      enumerable: true
+    });
+
+    const grants = collectPendingSpellItemChoiceGrants(actor);
+    expect(grants.length).toBeGreaterThanOrEqual(1);
+    expect(grants[0].remaining).toBe(2);
   });
 
   it('returns empty when enableSpellSelection is off', async () => {

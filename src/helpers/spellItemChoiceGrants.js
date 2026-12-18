@@ -24,6 +24,9 @@ export function getItemAdvancementEntries(item) {
   return [];
 }
 
+/** Default lists for Magic Initiate when restriction.list is missing/unreadable. */
+export const MAGIC_INITIATE_SPELL_LISTS = ['cleric', 'druid', 'wizard'];
+
 /**
  * @param {object|null|undefined} restriction
  * @returns {string[]} class identifiers (e.g. cleric) from restriction.list
@@ -36,6 +39,9 @@ export function spellListIdentifiersFromRestriction(restriction) {
   else if (Array.isArray(list)) entries = list;
   else if (list && typeof list === 'object' && typeof list.values === 'function') {
     entries = [...list.values()];
+  } else if (list && typeof list === 'object') {
+    // Foundry SetField / plain object serialization fallbacks
+    entries = Object.values(list);
   } else if (typeof list === 'string') {
     entries = [list];
   }
@@ -43,7 +49,28 @@ export function spellListIdentifiersFromRestriction(restriction) {
   return entries
     .map((entry) => String(entry || '').trim().toLowerCase())
     .filter(Boolean)
-    .map((entry) => entry.replace(/^class:/, ''));
+    .map((entry) => {
+      // dnd5e registry keys are often `class:cleric` (see SpellListRegistry.forType)
+      if (entry.includes(':')) {
+        const [, identifier] = entry.split(':', 2);
+        return identifier || entry;
+      }
+      return entry;
+    })
+    .filter(Boolean);
+}
+
+/**
+ * @param {object|null|undefined} configuration
+ * @returns {string[]} spell item UUIDs from configuration.pool
+ */
+export function spellUuidsFromPool(configuration) {
+  const pool = configuration?.pool;
+  if (!Array.isArray(pool)) return [];
+  return pool
+    .map((entry) => (typeof entry === 'string' ? entry : entry?.uuid))
+    .map((uuid) => String(uuid || '').trim())
+    .filter(Boolean);
 }
 
 /**
@@ -65,17 +92,63 @@ function getAdvancementId(advancement) {
   return advancement?.id || advancement?._id || null;
 }
 
-function getAddedForLevel(advancement, level) {
-  const added = advancement?.value?.added;
-  if (!added || typeof added !== 'object') return {};
-  return added[level] ?? added[String(level)] ?? {};
+/**
+ * Prefer plain objects for MappingField / DataModel values.
+ * @param {*} value
+ * @returns {object}
+ */
+function asPlainObject(value) {
+  if (!value || typeof value !== 'object') return {};
+  if (typeof value.toObject === 'function') {
+    try {
+      const obj = value.toObject();
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (_) {
+      // fall through
+    }
+  }
+  if (value instanceof Map) return Object.fromEntries(value);
+  return value;
 }
 
-function getChoiceCount(advancement, level) {
-  const choices = advancement?.configuration?.choices;
-  if (!choices || typeof choices !== 'object') return 0;
-  const cfg = choices[level] ?? choices[String(level)];
-  return Math.max(0, parseInt(cfg?.count ?? 0, 10) || 0);
+function getChoicesObject(advancement) {
+  const config = advancement?.configuration;
+  // DataModel / MappingField: prefer serialized choices
+  if (typeof config?.toObject === 'function') {
+    const fromConfig = asPlainObject(config.toObject()?.choices);
+    if (Object.keys(fromConfig).length) return fromConfig;
+  }
+  if (Array.isArray(advancement?.levels) && advancement.levels.length) {
+    const fromLevels = {};
+    for (const levelKey of advancement.levels) {
+      const cfg = config?.choices?.[levelKey] ?? config?.choices?.[String(levelKey)];
+      if (cfg) fromLevels[levelKey] = cfg;
+    }
+    if (Object.keys(fromLevels).length) return fromLevels;
+  }
+  return asPlainObject(config?.choices);
+}
+
+function getAddedForLevel(advancement, level) {
+  const addedRoot = asPlainObject(advancement?.value?.added);
+  return asPlainObject(addedRoot[level] ?? addedRoot[String(level)]);
+}
+
+function getChoiceCount(choices, level) {
+  const cfg = choices?.[level] ?? choices?.[String(level)];
+  if (!cfg) return 0;
+  const plain = asPlainObject(cfg);
+  return Math.max(0, parseInt(plain?.count ?? cfg?.count ?? 0, 10) || 0);
+}
+
+function getActorItems(actor) {
+  if (!actor) return [];
+  if (Array.isArray(actor.items)) return actor.items;
+  if (Array.isArray(actor.items?.contents)) return actor.items.contents;
+  if (actor.items && typeof actor.items[Symbol.iterator] === 'function') {
+    return [...actor.items];
+  }
+  return [];
 }
 
 /**
@@ -86,30 +159,78 @@ function getChoiceCount(advancement, level) {
  * @returns {Array<object>}
  */
 export function collectPendingSpellItemChoiceGrants(actor) {
-  if (!actor?.items || !isSpellSelectionDelegationEnabled()) return [];
+  if (!actor || !isSpellSelectionDelegationEnabled()) return [];
+
+  const items = getActorItems(actor);
+  if (!items.length) return [];
 
   const grants = [];
-  for (const item of actor.items) {
+  for (const item of items) {
     for (const advancement of getItemAdvancementEntries(item)) {
-      if (!isSpellItemChoiceAdvancement(advancement)) continue;
+      // Live Advancement instances + plain/compendium-shaped data.
+      let forDetect = advancement;
+      if (typeof advancement.toObject === 'function') {
+        try {
+          const raw = advancement.toObject();
+          forDetect = { ...raw, type: advancement.type || raw?.type };
+        } catch (_) {
+          forDetect = advancement;
+        }
+      }
+      if (!isSpellItemChoiceAdvancement(advancement) && !isSpellItemChoiceAdvancement(forDetect)) {
+        continue;
+      }
 
       const advancementId = getAdvancementId(advancement);
       if (!advancementId) continue;
 
-      const choices = advancement.configuration?.choices;
-      if (!choices || typeof choices !== 'object') continue;
+      const choices = getChoicesObject(advancement);
+      const levelKeys = Object.keys(choices);
+      if (!levelKeys.length) continue;
 
-      for (const levelKey of Object.keys(choices)) {
-        const max = getChoiceCount(advancement, levelKey);
+      for (const levelKey of levelKeys) {
+        let max = getChoiceCount(choices, levelKey);
+        let current = Object.keys(getAddedForLevel(advancement, levelKey)).length;
+
+        if (typeof advancement.getCounts === 'function') {
+          try {
+            const counts = advancement.getCounts(levelKey);
+            if (counts && typeof counts === 'object') {
+              max = Math.max(0, parseInt(counts.max ?? max, 10) || 0);
+              current = Math.max(0, parseInt(counts.current ?? current, 10) || 0);
+              if (counts.full) continue;
+            }
+          } catch (_) {
+            // keep plain counts
+          }
+        }
+
         if (max <= 0) continue;
-
-        const added = getAddedForLevel(advancement, levelKey);
-        const current = Object.keys(added).length;
         if (current >= max) continue;
 
         const levelNum = parseInt(levelKey, 10);
         const level = Number.isNaN(levelNum) ? levelKey : levelNum;
-        const restriction = advancement.configuration?.restriction || {};
+        const configuration = typeof advancement.configuration?.toObject === 'function'
+          ? advancement.configuration.toObject()
+          : (advancement.configuration || forDetect.configuration || {});
+        const liveRestriction = advancement.configuration?.restriction;
+        const restriction = configuration.restriction
+          || asPlainObject(liveRestriction)
+          || forDetect.configuration?.restriction
+          || {};
+
+        let spellLists = spellListIdentifiersFromRestriction(restriction);
+        // Live SetField may not serialize through a shallow restriction copy
+        if (!spellLists.length && liveRestriction?.list) {
+          spellLists = spellListIdentifiersFromRestriction(liveRestriction);
+        }
+        // Magic Initiate (and similarly named) without readable list → C/D/W
+        if (!spellLists.length && /magic\s*initiate/i.test(String(item.name || ''))) {
+          spellLists = [...MAGIC_INITIATE_SPELL_LISTS];
+        }
+
+        const poolUuids = spellUuidsFromPool(configuration)
+          .concat(spellUuidsFromPool(advancement.configuration));
 
         grants.push({
           key: `${item.id}:${advancementId}:${levelKey}`,
@@ -124,13 +245,30 @@ export function collectPendingSpellItemChoiceGrants(actor) {
           current,
           remaining: max - current,
           restriction,
-          spellLists: spellListIdentifiersFromRestriction(restriction),
-          levelRange: spellLevelRangeFromRestriction(restriction),
+          spellLists: [...new Set(spellLists)],
+          poolUuids: [...new Set(poolUuids)],
+          levelRange: spellLevelRangeFromRestriction(restriction)
+            || spellLevelRangeFromRestriction(liveRestriction),
           ability: advancement.value?.ability || null,
-          spellConfig: advancement.configuration?.spell || null
+          spellConfig: configuration.spell || advancement.configuration?.spell || null
         });
       }
     }
+  }
+
+  if (typeof window !== 'undefined' && window.GAS?.log) {
+    window.GAS.log.d('[SPELL GRANTS] collectPending', {
+      actorName: actor.name,
+      itemCount: items.length,
+      grantCount: grants.length,
+      grants: grants.map((g) => ({
+        key: g.key,
+        title: g.title,
+        remaining: g.remaining,
+        spellLists: g.spellLists,
+        poolUuids: g.poolUuids?.length || 0
+      }))
+    });
   }
 
   return grants;
