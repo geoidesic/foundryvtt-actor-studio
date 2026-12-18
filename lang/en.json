@@ -662,6 +662,8 @@
       "FeatureSpellGrants": "Feature spell grants",
       "FeatureSpellGrantsHint": "Select spells granted by feats and features (for example Magic Initiate). These are separate from your class spell picks.",
       "FeatureSpellGrantsRequired": "Finish feature spell selections before skipping or finalizing.",
+      "NoFeatureSpellGrantsFound": "No feature spell picks were found on this character. If you expected Magic Initiate (or similar), check that the feat is on the actor and try reopening Actor Studio.",
+      "GrantSelectionComplete": "Selection complete for this grant.",
       "Remove": "Remove"
     },
     "FeatSelector": {
