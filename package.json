@@ -2,7 +2,7 @@
     "description": "Easily create Heroes, Villains and everything in between.",
     "license": "MIT",
     "private": false,
-    "version": "2.13.9",
+    "version": "2.13.10",
     "type": "module",
     "debug": false,
     "engines": {
@@ -120,5 +120,5 @@
             "script": "Standard JavaScript"
         }
     },
-    "env": "dev"
+    "env": "production"
 }
