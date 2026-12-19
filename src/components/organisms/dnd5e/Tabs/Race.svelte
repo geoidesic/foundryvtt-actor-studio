@@ -22,6 +22,7 @@
   import { race, subRace, tabDisabled, level, readOnlyTabs } from "~/src/stores/index";
   import { TJSSelect } from "@typhonjs-fvtt/standard/component/form";
   import { MODULE_ID } from "~/src/helpers/constants";
+  import RichDescription from "~/src/components/atoms/dnd5e/RichDescription.svelte";
 
   const isDisabled = getContext('isDisabled') || false;
   const showLevelPreviewDropdown = safeGetSetting(
@@ -294,11 +295,10 @@ StandardTabLayout(title="{tabTitle}" showTitle="{true}" tabName="race" singlePan
               .flexrow
                 svelte:component(this="{advancementComponents[advancement.type]}" advancement="{advancement}")
       +if("singlePanel && value")
-        .description-fill.mt-sm
-          | {@html richHTML}
+        RichDescription(html="{richHTML}")
   
   div(slot="right")
-    | {@html richHTML}
+    RichDescription(html="{richHTML}")
 </template>
 
 <style lang="sass">

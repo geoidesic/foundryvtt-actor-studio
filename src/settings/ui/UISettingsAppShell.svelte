@@ -75,6 +75,15 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
             span {game.i18n.localize('GAS.Setting.ShowLevelPreviewDropdown.Name')}
           p.hint {game.i18n.localize('GAS.Setting.ShowLevelPreviewDropdown.Hint')}
 
+        .setting-item
+          label
+            input(
+              type="checkbox"
+              bind:checked="{collapseDefaultDescriptionSections}"
+            )
+            span {game.i18n.localize('GAS.Setting.CollapseDefaultDescriptionSections.Name')}
+          p.hint {game.i18n.localize('GAS.Setting.CollapseDefaultDescriptionSections.Hint')}
+
       .setting-group
         h3 Illuminated Description Options
         
@@ -132,6 +141,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   let illuminatedWidth = safeGetSetting(MODULE_ID, 'illuminatedWidth', '100');
   let illuminatedHeight = safeGetSetting(MODULE_ID, 'illuminatedHeight', '100');
   let showLevelPreviewDropdown = safeGetSetting(MODULE_ID, 'showLevelPreviewDropdown', false);
+  let collapseDefaultDescriptionSections = safeGetSetting(MODULE_ID, 'collapseDefaultDescriptionSections', false);
 
   async function saveSettings() {
     try {
@@ -147,6 +157,11 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
         MODULE_ID,
         'showLevelPreviewDropdown',
         showLevelPreviewDropdown,
+      );
+      await game.settings.set(
+        MODULE_ID,
+        'collapseDefaultDescriptionSections',
+        collapseDefaultDescriptionSections,
       );
 
       ui.notifications.info('UI settings saved successfully');

@@ -93,4 +93,13 @@ export function registerUISettings() {
     default: false,
     type: Boolean,
   });
+
+  game.settings.register(MODULE_ID, 'collapseDefaultDescriptionSections', {
+    name: game.i18n.localize('GAS.Setting.CollapseDefaultDescriptionSections.Name'),
+    hint: game.i18n.localize('GAS.Setting.CollapseDefaultDescriptionSections.Hint'),
+    scope: 'world',
+    config: false,
+    default: false,
+    type: Boolean,
+  });
 }

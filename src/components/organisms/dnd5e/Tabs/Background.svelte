@@ -18,6 +18,7 @@
   import { TJSSelect } from "@typhonjs-fvtt/standard/component/form";
   import { MODULE_ID } from "~/src/helpers/constants";
   import AdvancementIconList from "~/src/components/molecules/dnd5e/AdvancementIconList.svelte";
+  import RichDescription from "~/src/components/atoms/dnd5e/RichDescription.svelte";
 
   const isDisabled = getContext('isDisabled') || false;
   const tabTitle = t('Tabs.Background.Title');
@@ -146,10 +147,9 @@ StandardTabLayout(title="{tabTitle}" showTitle="{true}" tabName="background" sin
       h2.left {t('Advancements')}
       AdvancementIconList(advancements="{advancementArray}" components="{advancementComponents}")
     +if("singlePanel && value")
-      .description-fill.mt-sm
-        | {@html richHTML}
+      RichDescription(html="{richHTML}")
   div(slot="right")
-    | {@html richHTML}
+    RichDescription(html="{richHTML}")
 </template>
 
 <style lang="sass">

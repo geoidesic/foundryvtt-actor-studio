@@ -397,6 +397,10 @@
         "Name": "Show Level Preview Dropdown (Race, Background, Class)",
         "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters."
       },
+      "CollapseDefaultDescriptionSections": {
+        "Name": "[+] の説明セクションを折りたたむ",
+        "Hint": "有効にすると、Actor Studio で [+] の付いた説明見出しは折りたたまれた状態で表示されます。[-] の見出しは開いたままです。"
+      },
       "CharacterCreationTabOrder": {
         "Name": "キャラクター作成タブ順序",
         "Hint": "キャラクター作成の4つの基本タブ（能力値、種族、背景、クラス）の表示順序を設定します。",

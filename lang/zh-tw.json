@@ -397,6 +397,10 @@
         "Name": "Show Level Preview Dropdown (Race, Background, Class)",
         "Hint": "If enabled, shows e.g. a level preview dropdown in the Class tab that allows users to preview advancements at different levels. If disabled, the dropdown will be hidden to avoid confusion about creating higher level characters."
       },
+      "CollapseDefaultDescriptionSections": {
+        "Name": "摺疊 [+] 說明區段",
+        "Hint": "啟用後，Actor Studio 中標示 [+] 的說明標題會以摺疊狀態顯示。標示 [-] 的標題維持展開。"
+      },
       "CharacterCreationTabOrder": {
         "Name": "角色建立分頁順序",
         "Hint": "設定四個核心角色建立分頁（屬性、種族、背景、職業）的顯示順序。",

@@ -42,6 +42,7 @@ import StandardTabLayout from "~/src/components/organisms/StandardTabLayout.svel
 import IconSelect from "./../../../molecules/select/IconSelect.svelte";
 import ClassLevelRow from "~/src/plugins/level-up/ClassLevelRow.svelte";
 import LeftColDetails from "~/src/plugins/level-up/LevelUpExistingClassLeftCol.svelte";
+import RichDescription from "~/src/components/atoms/dnd5e/RichDescription.svelte";
 
 /** LOCAL VARIABLES */
 let 
@@ -553,16 +554,14 @@ StandardTabLayout(title="{t('LevelUp.Title')}" showTitle="{false}" tabName="leve
               | No subclasses available. Ask your GM to check compendium sources for subclasses are assigned in the settings.
 
       +if("singlePanel")
-        .description-fill.mt-sm
-          | {@html combinedHtml}
+        RichDescription(html="{combinedHtml}")
       +if("canRenderTwoPanels && richSubClassHTML")
-        .description-fill.mt-sm
-          | {@html wrappedSubClassHTML}
+        RichDescription(html="{wrappedSubClassHTML}")
 
   div(slot="right")
     +if("$classUuidForLevelUp")
       h1 {$levelUpClassObject?.name || ''}
-    | {@html $levelUpRichHTML}
+    RichDescription(html="{$levelUpRichHTML}")
 </template>
 <style lang="sass" scoped>
   @use "../../../../../styles/Mixins.sass" as mixins
