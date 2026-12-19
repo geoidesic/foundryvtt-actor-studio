@@ -694,6 +694,10 @@
       "nec": "死霊術",
       "trs": "変成術"
     },
-    "Cantrip": "カントリップ"
+    "Cantrip": "カントリップ",
+    "Layout": {
+      "ResizeColumns": "ドラッグして列幅を変更",
+      "ResetColumns": "列幅をリセット"
+    }
   }
 }

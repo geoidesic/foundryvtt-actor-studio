@@ -694,6 +694,10 @@
       "nec": "Nekromantie",
       "trs": "Verwandlung"
     },
-    "Cantrip": "Zaubertrick"
+    "Cantrip": "Zaubertrick",
+    "Layout": {
+      "ResizeColumns": "Ziehen, um die Spaltenbreite zu ändern",
+      "ResetColumns": "Spaltenbreiten zurücksetzen"
+    }
   }
 }

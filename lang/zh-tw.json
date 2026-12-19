@@ -694,6 +694,10 @@
       "nec": "死靈系",
       "trs": "變化系"
     },
-    "Cantrip": "戲法"
+    "Cantrip": "戲法",
+    "Layout": {
+      "ResizeColumns": "拖曳以調整欄寬",
+      "ResetColumns": "重設欄寬"
+    }
   }
 }
