@@ -696,6 +696,10 @@
       "nec": "Necromancy",
       "trs": "Transmutation"
     },
-    "Cantrip": "Cantrip"
+    "Cantrip": "Cantrip",
+    "Layout": {
+      "ResizeColumns": "Drag to resize columns",
+      "ResetColumns": "Reset column widths"
+    }
   }
 }
