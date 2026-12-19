@@ -397,6 +397,10 @@
         "Name": "Show Level Preview Dropdown (Race, Background, Class)",
         "Hint": "If enabled, shows level-based preview content in the Race, Background, and Class tabs. If disabled, the selected item's description uses the full-width panel."
       },
+      "CollapseDefaultDescriptionSections": {
+        "Name": "Collapse [+] description sections",
+        "Hint": "If enabled, description headers marked [+] start collapsed in Actor Studio. Headers marked [-] stay open."
+      },
       "CharacterCreationTabOrder": {
         "Name": "Character Creation Tab Order",
         "Hint": "Set the order for the four core character creation tabs (Abilities, Race, Background, Class).",

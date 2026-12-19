@@ -13,6 +13,11 @@
 @import 'features/npc-index-loading.sass'
 @import 'features/gas-dark-theme.sass'
 
+// Collapsed [+] description sections inside Actor Studio only
+@include gas-app-roots
+  .rd__ele-toggled-hidden
+    display: none !important
+
 // Base
 /**
  * Provides styles used across all demo applications. Take note that `classes: ['tjs-essential-svelte-esm']` is added to

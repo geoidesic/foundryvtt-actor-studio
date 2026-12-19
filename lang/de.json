@@ -397,6 +397,10 @@
         "Name": "Dropdown für Stufenvorschau anzeigen (Volk, Hintergrund, Klasse)",
         "Hint": "Wenn aktiviert, wird z. B. im Klassen-Tab ein Dropdown für die Stufenvorschau angezeigt, mit dem Benutzer Weiterentwicklungen auf verschiedenen Stufen ansehen können. Wenn deaktiviert, wird das Dropdown ausgeblendet, um Verwirrung beim Erstellen höherstufiger Charaktere zu vermeiden."
       },
+      "CollapseDefaultDescriptionSections": {
+        "Name": "[+]-Beschreibungsabschnitte einklappen",
+        "Hint": "Wenn aktiviert, starten Beschreibungsüberschriften mit [+] in Actor Studio eingeklappt. Überschriften mit [-] bleiben geöffnet."
+      },
       "CharacterCreationTabOrder": {
         "Name": "Reihenfolge der Tabs zur Charaktererstellung",
         "Hint": "Reihenfolge der vier grundlegenden Tabs zur Charaktererstellung festlegen (Attribute, Volk, Hintergrund, Klasse).",
