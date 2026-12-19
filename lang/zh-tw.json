@@ -6,6 +6,13 @@
       "EquipmentSelectionNotViable": "無法選擇起始裝備，因為所選的合集未包含起始裝備資訊。"
     },
     "ActorStudio": "Actor Studio",
+    "Resume": {
+      "Title": "未完成的角色",
+      "Content": "此角色尚未完成。要從目前狀態在 Actor Studio 中繼續嗎？",
+      "Continue": "在 Actor Studio 中繼續",
+      "OpenSheet": "開啟角色卡",
+      "Button": "在 Actor Studio 中繼續"
+    },
     "CreateActor": "建立角色",
     "Cancel": "取消",
     "Dialog": {

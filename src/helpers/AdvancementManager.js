@@ -1,5 +1,6 @@
 import { get } from 'svelte/store';
-import { activeTab, tabs } from '~/src/stores/index';
+import { tick } from 'svelte';
+import { activeTab, tabs, isLevelUp, levelUpTabs, preAdvancementSelections, actorInGame } from '~/src/stores/index';
 import { MODULE_ID } from '~/src/helpers/constants';
 import { delay, prepareItemForDrop, dropItemOnCharacter, safeGetSetting, isAdvancementAutomationEnabled, getAdvancementAutomationConfig } from '~/src/helpers/Utility';
 import {
@@ -9,11 +10,95 @@ import {
 } from '~/src/helpers/advancementChoiceDetection';
 import { compatibleStartingEquipment } from '~/src/stores/startingEquipment';
 import { goldRoll } from '~/src/stores/storeDefinitions';
-import { preAdvancementSelections, actorInGame } from '~/src/stores/index';
 import { getWorkflowFSM, WORKFLOW_EVENTS } from '~/src/helpers/WorkflowStateMachine';
 import { getTestTimeouts } from '~/src/helpers/testTimeouts';
 
 const AUTO_SKIP_NEXT_FLASH_MS_DEFAULT = 450;
+
+function isAdvancementManagerApp(app) {
+  const id = String(app?.id || '');
+  const className = String(app?.constructor?.name || '');
+  return id.endsWith('-advancement') || className.includes('AdvancementManager');
+}
+
+/**
+ * True when a dnd5e Advancement Manager instance is still rendered.
+ * Leftover captured `.gas-advancements` DOM does not count: that node can
+ * remain after the manager closes, and treating it as open would hang the queue.
+ */
+export function isLiveAdvancementManagerRendered() {
+  const instances = globalThis.foundry?.applications?.instances;
+  if (instances && typeof instances.values === 'function') {
+    for (const app of instances.values()) {
+      if (isAdvancementManagerApp(app) && app.rendered) return true;
+    }
+  }
+
+  const windows = globalThis.ui?.windows;
+  if (windows && typeof windows === 'object') {
+    for (const app of Object.values(windows)) {
+      if (isAdvancementManagerApp(app) && app.rendered !== false) return true;
+    }
+  }
+
+  if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+    if (document.querySelector('.application.dnd5e2.advancement.manager, .advancement.manager')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isAdvancementManagerOpen() {
+  if (isLiveAdvancementManagerRendered()) return true;
+
+  if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+    if (document.querySelector('.gas-advancements')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function retryAdvancementCapture() {
+  try {
+    globalThis.Hooks?.call?.('gas.captureAdvancement');
+  } catch (_) {
+    // Capture retry is best-effort when hooks are unavailable.
+  }
+}
+
+function actorStudioSheetOpen() {
+  return Boolean(
+    typeof document !== 'undefined'
+    && typeof document.querySelector === 'function'
+    && document.querySelector('#foundryvtt-actor-studio-pc-sheet')
+  );
+}
+
+export async function ensureAdvancementsPanelReady() {
+  if (!actorStudioSheetOpen()) return;
+
+  const levelUpMode = get(isLevelUp) === true;
+  const tabStore = levelUpMode ? levelUpTabs : tabs;
+  const currentTabs = get(tabStore) || [];
+  if (!currentTabs.find((tab) => tab.id === 'advancements')) {
+    tabStore.update((tabArray) => [...tabArray, { label: 'Advancements', id: 'advancements', component: 'Advancements' }]);
+  }
+  activeTab.set('advancements');
+
+  const threshold = safeGetSetting(MODULE_ID, 'advancementCaptureTimerThreshold', 300);
+  while (actorStudioSheetOpen()) {
+    await tick();
+    const panel = document.querySelector(
+      '#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .container .content, #foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content'
+    );
+    if (panel) return;
+    await delay(threshold);
+  }
+}
 
 /**
  * Highlight Next before auto-skip clicks it (selective mode only).
@@ -99,9 +184,18 @@ export class AdvancementManager {
       this._advancementPanelHadContent = true;
       return false;
     }
+    if (typeof document !== 'undefined' && document.querySelector?.('#foundryvtt-actor-studio-pc-sheet .gas-advancements')) {
+      this._advancementPanelHadContent = true;
+      return false;
+    }
     const proc = get(this.inProcessStore);
     const inFlight = proc && proc !== false;
     if (inFlight && !this._advancementPanelHadContent) {
+      return false;
+    }
+    // Restore re-renders the manager and can briefly empty the captured panel.
+    // That gap is not "advancements finished" while the manager is still open.
+    if (isLiveAdvancementManagerRendered()) {
       return false;
     }
     return true;
@@ -421,17 +515,47 @@ export class AdvancementManager {
    * off the close responsibility to the equipment selection process
    * @returns {Promise<void>}
    */
+  panelHasCapturedContent() {
+    const panel = this._getPanel();
+    const capturedHtml = typeof panel?.html === 'function' ? (panel.html()?.trim() ?? '') : '';
+    if (capturedHtml) return true;
+    return Boolean(
+      typeof document !== 'undefined'
+      && document.querySelector?.('#foundryvtt-actor-studio-pc-sheet .gas-advancements')
+    );
+  }
+
+  async waitForCapturedManagerOrClose() {
+    const threshold = safeGetSetting(MODULE_ID, 'advancementCaptureTimerThreshold', 300);
+    while (isAdvancementManagerOpen() && !this.panelHasCapturedContent()) {
+      retryAdvancementCapture();
+      await delay(threshold);
+    }
+  }
+
+  async waitForLiveAdvancementManagerClose() {
+    const threshold = safeGetSetting(MODULE_ID, 'advancementCaptureTimerThreshold', 300);
+    while (isLiveAdvancementManagerRendered()) {
+      retryAdvancementCapture();
+      await delay(threshold);
+    }
+  }
+
   async watchAdvancementManager() {
     await delay(safeGetSetting(MODULE_ID, 'advancementCaptureTimerThreshold', 300)); //- delay to allow for the items to be dropped
 
     //- if advancements are enabled handle advancement capture
     if (!safeGetSetting(MODULE_ID, 'disableAdvancementCapture', false)) {
+      retryAdvancementCapture();
+      if (!this.panelHasCapturedContent() && isAdvancementManagerOpen()) {
+        window.GAS.log.d('[ADVANCEMENT MANAGER] manager open without capture; retrying');
+        await this.waitForCapturedManagerOrClose();
+      }
+
       // Items with no advancements (or grants that never open a manager) never populate
       // the panel. Without this early exit, isTabContentEmpty waits forever for
       // _advancementPanelHadContent (#289 / #201).
-      const panel = this._getPanel();
-      const capturedHtml = typeof panel?.html === 'function' ? (panel.html()?.trim() ?? '') : '';
-      if (!capturedHtml) {
+      if (!this.panelHasCapturedContent()) {
         window.GAS.log.d('[ADVANCEMENT MANAGER] no advancement UI after capture window; continuing');
         this.monitoringPromise = null;
         return;
@@ -507,6 +631,9 @@ export class AdvancementManager {
     }
     // window.GAS.log.d('[ADVANCEMENT MANAGER] handling next item', next);
     // window.GAS.log.d('[ADVANCEMENT MANAGER] currentActor', currentActor);
+
+    await this.waitForLiveAdvancementManagerClose();
+    await ensureAdvancementsPanelReady();
     
     //- Drop Item on Actor
     const result = await dropItemOnCharacter(currentActor, item);
@@ -559,8 +686,35 @@ export class AdvancementManager {
 } 
 
 
+function closeAdvancementManagerApp(app) {
+  if (!app) return;
+  const id = String(app?.id || '');
+  const className = String(app?.constructor?.name || '');
+  if (!id.endsWith('-advancement') && !className.includes('AdvancementManager')) return;
+  try {
+    if (typeof app.close === 'function') {
+      app.close({ skipConfirmation: true });
+    }
+  } catch (_) {
+    // Closing is best-effort; DOM cleanup still runs below.
+  }
+}
+
 // Function to remove all elements with the specified class
 export const destroyAdvancementManagers = () => {
+    const instances = globalThis.foundry?.applications?.instances;
+    if (instances && typeof instances.values === 'function') {
+      for (const app of instances.values()) {
+        closeAdvancementManagerApp(app);
+      }
+    }
+    const windows = globalThis.ui?.windows;
+    if (windows && typeof windows === 'object') {
+      for (const app of Object.values(windows)) {
+        closeAdvancementManagerApp(app);
+      }
+    }
+
     // Select all elements with the class 'application dnd5e2 advancement manager'
     const elements = document.querySelectorAll('.application.dnd5e2.advancement.manager');
     console.log('destroyAdvancementManagers advancement managers', elements);
@@ -586,5 +740,8 @@ export function createTestAdvancementManager(store, inProcessStore, panelHtml = 
 
 export default {
   AdvancementManager,
-  destroyAdvancementManagers
+  destroyAdvancementManagers,
+  isAdvancementManagerOpen,
+  isLiveAdvancementManagerRendered,
+  ensureAdvancementsPanelReady
 };

@@ -1,5 +1,6 @@
 import { MODULE_ID } from '~/src/helpers/constants';
 import { initLevelup } from '~/src/plugins/level-up';
+import { initIncompleteActorResume } from '~/src/plugins/incomplete-actor';
 import { registerSettings } from '~/src/settings';
 import { initEquipmentPurchase } from '~/src/plugins/equipment-purchase'; 
 import { log, getDnd5eVersion, getDndRulesVersion, hasSourcesAssigned, autoAssignSources, safeGetSetting } from '~/src/helpers/Utility' 
@@ -60,6 +61,7 @@ export const init = (app, html, data) => {
   window.GAS.log.i('Initialising game module version:', game.modules.get(MODULE_ID).version);
 
   initLevelup();
+  initIncompleteActorResume();
   registerSettings(app);
   initEquipmentPurchase(); // Initialize the new feature
   initItemContextOptions(); // Initialize custom item import dialog

@@ -9,6 +9,7 @@ import { handleAdvancementCompletion } from '~/src/lib/workflow.js';
 import { destroyAdvancementManagers } from '~/src/helpers/AdvancementManager';
 import { getSpellLimitsForClassLevel } from '~/src/helpers/spellProgression';
 import { hasPendingSpellItemChoiceGrants } from '~/src/helpers/spellItemChoiceGrants';
+import { markActorStudioCreationComplete } from '~/src/helpers/incompleteActor';
 import Finity from 'finity';
 
 function classHasSpellSelectionAtLevel(classIdentifier, level, rulesVersion) {
@@ -627,6 +628,9 @@ export function createWorkflowStateMachine() {
         const { actor } = workflowFSMContext;
         if (actor) {
           const refreshedActor = actor?.id ? (game.actors?.get(actor.id) || actor) : actor;
+          markActorStudioCreationComplete(refreshedActor).catch((error) => {
+            window.GAS?.log?.w?.('[WORKFLOW] Failed to mark Actor Studio creation complete', error);
+          });
           const ownerName = game.user?.name ?? null;
 
           // Broadcast after level-1 creation + advancements are fully done.

@@ -25,6 +25,12 @@ import {
   spellItemChoiceGrantProgress
 } from '../stores/spellItemChoiceGrants.js';
 import { hasPendingSpellItemChoiceGrants } from '../helpers/spellItemChoiceGrants.js';
+import {
+  markActorStudioCreationStarted,
+  persistCreationSelections,
+  resolveWorldActor,
+  shouldQueueOriginDrop,
+} from '../helpers/incompleteActor.js';
 
 /**
  * Handles creating container contents for a container item
@@ -94,9 +100,22 @@ export async function createActorInGameAndEmbedItems({
     activeTab
   } = stores;
 
-  // Create Actor
-  const createdActor = await Actor.create(get(actor).toObject());
+  const sourceActor = get(actor);
+  const existingWorldActor = resolveWorldActor(get(actorInGame)) || resolveWorldActor(sourceActor);
+
+  // Resume / unfinished sheets: reuse the existing actor. Never wipe items.
+  let createdActor;
+  if (existingWorldActor) {
+    createdActor = existingWorldActor;
+    const nextName = sourceActor?.name;
+    if (nextName && nextName !== createdActor.name && typeof createdActor.update === 'function') {
+      await createdActor.update({ name: nextName });
+    }
+  } else {
+    createdActor = await Actor.create(sourceActor.toObject());
+  }
   actorInGame.set(createdActor);
+  await markActorStudioCreationStarted(createdActor);
   
   // Set the actor in the workflow FSM context
   workflowFSMContext.actor = createdActor;
@@ -109,8 +128,15 @@ export async function createActorInGameAndEmbedItems({
   const $isLevelUp = get(isLevelUp);
   const $preAdvancementSelections = get(preAdvancementSelections);
 
+  await persistCreationSelections(createdActor, {
+    race: $race,
+    background: $background,
+    class: $characterClass,
+    subclass: $characterSubClass,
+  });
+
   // Add race
-  if ($race && !$isLevelUp) {
+  if ($race && !$isLevelUp && shouldQueueOriginDrop(createdActor, "race")) {
     dropItemRegistry.add({
       actor: createdActor,
       id: "race",
@@ -126,7 +152,7 @@ export async function createActorInGameAndEmbedItems({
   }
   
   // Add subrace
-  if ($subRace && !$isLevelUp) {
+  if ($subRace && !$isLevelUp && shouldQueueOriginDrop(createdActor, "subRace")) {
     dropItemRegistry.add({
       actor: createdActor,
       id: "subRace",
@@ -142,7 +168,7 @@ export async function createActorInGameAndEmbedItems({
   }
   
   // Add background
-  if ($background && !$isLevelUp) {
+  if ($background && !$isLevelUp && shouldQueueOriginDrop(createdActor, "background")) {
     dropItemRegistry.add({
       actor: createdActor,
       id: "background",
@@ -158,7 +184,7 @@ export async function createActorInGameAndEmbedItems({
   }
 
   // Add character class
-  if ($characterClass) {
+  if ($characterClass && shouldQueueOriginDrop(createdActor, "characterClass")) {
     dropItemRegistry.add({
       actor: createdActor,
       id: "characterClass",
@@ -175,7 +201,7 @@ export async function createActorInGameAndEmbedItems({
   }
 
   // Add character subclass
-  if ($characterSubClass) {
+  if ($characterSubClass && shouldQueueOriginDrop(createdActor, "characterSubClass")) {
     dropItemRegistry.add({
       actor: createdActor,
       id: "characterSubClass",

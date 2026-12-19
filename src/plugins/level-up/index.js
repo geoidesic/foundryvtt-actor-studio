@@ -3,6 +3,7 @@ import { getActorStudioSelectedSubclass } from '~/src/helpers/advancementSubclas
 import { resetLevelUpStores } from '~/src/stores';
 import PCApplication from '~/src/app/PCApplication.js';
 import { bringActorStudioToFront, safeGetSetting, restorePendingActorSheetsAfterLevelUp } from '~/src/helpers/Utility';
+import { isIncompleteActorStudioCharacter } from '~/src/helpers/incompleteActor';
 
 let gasCloseSheetRestoreHookRegistered = false;
 
@@ -150,6 +151,11 @@ export function dnd5eSheet2UI(app, html, data) {
 
   const isMilestoneLeveling = safeGetSetting(MODULE_ID, 'milestoneLeveling', false);
 
+  if (isIncompleteActorStudioCharacter(actor)) {
+    window.GAS.log.d('[GAS] dnd5eSheet2UI: Actor Studio creation is incomplete; hiding Level Up.');
+    return;
+  }
+
   if (!hasClasses || (!isMilestoneLeveling && (actor.system.details.xp.max - actor.system.details.xp.value > 0))) {
     window.GAS.log.d('[GAS] dnd5eSheet2UI: No classes or not eligible for level up.');
     return;
@@ -207,6 +213,8 @@ export function tidy5eSheetUI(app, element, data) {
   const actor = data.actor;
   window.GAS.log.g('actor', actor);
   window.GAS.log.g(1)
+
+  if (isIncompleteActorStudioCharacter(actor)) return;
 
   // Determine classes across dnd5e versions (v3 vs v4)
   let classes;

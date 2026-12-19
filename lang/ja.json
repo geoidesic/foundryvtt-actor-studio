@@ -6,6 +6,13 @@
       "EquipmentSelectionNotViable": "選択されたデータタイプに初期装備データが含まれていないため、初期装備を選択できませんでした。"
     },
     "ActorStudio": "アクタースタジオ",
+    "Resume": {
+      "Title": "未完成のキャラクター",
+      "Content": "このキャラクターは未完成です。現在の状態からアクタースタジオで続行しますか？",
+      "Continue": "アクタースタジオで続行",
+      "OpenSheet": "シートを開く",
+      "Button": "アクタースタジオで続行"
+    },
     "CreateActor": "アクターを作成",
     "Cancel": "キャンセル",
     "Dialog": {

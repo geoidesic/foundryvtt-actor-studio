@@ -6,6 +6,13 @@
       "EquipmentSelectionNotViable": "Startausrüstung konnte nicht ausgewählt werden, da die ausgewählten Datentypen keine Startausrüstungsdaten enthalten."
     },
     "ActorStudio": "Actor Studio",
+    "Resume": {
+      "Title": "Unfertiger Charakter",
+      "Content": "Dieser Charakter ist nicht fertig. In Actor Studio vom aktuellen Stand fortfahren?",
+      "Continue": "In Actor Studio fortfahren",
+      "OpenSheet": "Bogen öffnen",
+      "Button": "In Actor Studio fortfahren"
+    },
     "CreateActor": "Akteur erstellen",
     "Cancel": "Abbrechen",
     "Dialog": {

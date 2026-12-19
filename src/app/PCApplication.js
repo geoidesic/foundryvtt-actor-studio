@@ -34,6 +34,7 @@ export default class PCApplication extends SvelteApplication {
     });
     this.reactive.document = object;
     this.levelUp = levelUp
+    this.resume = Boolean(object?.id && game?.actors?.get?.(object.id) && !levelUp);
   }
 
 
@@ -72,7 +73,7 @@ export default class PCApplication extends SvelteApplication {
         class: PCAppShell,
         target: document.body,
         props: function () {
-          return { documentStore: this.#documentStore, document: this.reactive.document, levelUp: this.levelUp  };
+          return { documentStore: this.#documentStore, document: this.reactive.document, levelUp: this.levelUp, resume: this.resume  };
         },
       },
     });

@@ -6,6 +6,13 @@
       "EquipmentSelectionNotViable": "Starting Equipment could not be selected because the selected data types do not include starting equipment data."
     },
     "ActorStudio": "Actor Studio",
+    "Resume": {
+      "Title": "Unfinished Character",
+      "Content": "This character is not finished. Continue in Actor Studio from its current state?",
+      "Continue": "Continue in Actor Studio",
+      "OpenSheet": "Open Sheet",
+      "Button": "Continue in Actor Studio"
+    },
     "CreateActor": "Create Actor",
     "Cancel": "Cancel",
     "Dialog": {

@@ -6,6 +6,7 @@
     getRules
   } from "~/src/helpers/Utility";
   import { getContext, onDestroy, onMount, tick } from "svelte";
+  import { get } from "svelte/store";
   import Tabs from "~/src/components/molecules/Tabs.svelte";
   import ManualEntry from "~/src/components/molecules/dnd5e/AbilityEntry/ManualEntry.svelte";
   import PointBuy from "~/src/components/molecules/dnd5e/AbilityEntry/PointBuy.svelte";
@@ -72,14 +73,22 @@
     },
   ].filter((obj) => obj.setting);
 
-  $: if (options.length === 1) {
-    // value = options[0];
-    $abilityGenerationMethod = options[0].value;
+  $: selectedAbilityOption = options.find((option) => option.value === $abilityGenerationMethod) || null;
+  $: abilityModule = selectedAbilityOption ? advancementComponents[selectedAbilityOption.type] : null;
+
+  function syncAbilityGenerationMethod() {
+    if (!options.length) return;
+    const current = get(abilityGenerationMethod);
+    if (options.some((option) => option.value === current)) return;
+    if (options.length === 1) {
+      abilityGenerationMethod.set(options[0].value);
+    } else if (current != null) {
+      abilityGenerationMethod.set(null);
+    }
   }
 
-  $: abilityModule = $abilityGenerationMethod ? advancementComponents[options.find(option => option.value === $abilityGenerationMethod).type] : null;
-
   onMount(async () => {
+    syncAbilityGenerationMethod();
     rules = await getRules(ruleConfig);
     await tick();
     await importAdvancements();

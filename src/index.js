@@ -15,7 +15,7 @@ import { captureAdvancement } from '~/src/hooks/captureAdvancement.js';
 import { renderAdvancementManager } from '~/src/hooks/advancementManager.js';
 import { renderCompendium } from '~/src/hooks/renderCompendium.js';
 import { renderASButtonInCreateActorApplication, renderActorStudioSidebarButton, cleanupAllEventHandlers, cleanupEventHandlers } from '~/src/hooks/actorStudioStartButtons.js';
-import { openActorStudio, normalizeOpenActorStudioArgs } from '~/src/hooks/actorStudioStartButtons.js';
+import { openActorStudio, openExistingActorStudio, normalizeOpenActorStudioArgs } from '~/src/hooks/actorStudioStartButtons.js';
 
 
 
@@ -152,7 +152,12 @@ Hooks.on("membershipReady", () => {
 
 
 Hooks.on('renderAdvancementManager', async (app, html, data) => {
-  renderAdvancementManager(app, html, data);
+  await renderAdvancementManager(app, html, data);
+});
+
+Hooks.on('dnd5e.advancementManagerComplete', async (app) => {
+  const { clearAdvancementProgress } = await import('~/src/helpers/advancementProgress.js');
+  await clearAdvancementProgress(app?.actor);
 });
 
 Hooks.on('renderCompendium', (pack, html, data ) => {
@@ -227,6 +232,7 @@ Hooks.on('renderActorDirectory', async (app, html) => {
 // Macro-friendly entry point: Hooks.call('gas.openActorStudio', ...) or window.GAS.openActorStudio(...)
 window.GAS = window.GAS || {};
 window.GAS.openActorStudio = openActorStudio;
+window.GAS.openExistingActorStudio = openExistingActorStudio;
 
 Hooks.on('gas.openActorStudio', (actorNameOrOptions, folderName, actorType) => {
   openActorStudio(actorNameOrOptions, folderName, actorType);

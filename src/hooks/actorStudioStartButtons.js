@@ -116,6 +116,33 @@ export function resolveActorFolderId(folderRef) {
 }
 
 /**
+ * Re-open Actor Studio on an existing world actor and resume from its current state.
+ * @param {Actor} actor
+ * @param {{ sheet?: Application }} [options]
+ */
+export function openExistingActorStudio(actor, { sheet } = {}) {
+  if (isOpeningActorStudio) return;
+  if (!actor) return;
+  if (document.querySelector('#foundryvtt-actor-studio-pc-sheet')) {
+    ui.notifications.error('1. Actor Studio is already open and busy with another task. Please close the existing Actor Studio window before attempting to opening a new one.');
+    return;
+  }
+  try {
+    isOpeningActorStudio = true;
+    resetStores();
+    if (sheet && typeof sheet.close === 'function') {
+      sheet.close();
+    }
+    new PCApplication(actor, false).render(true, { focus: true });
+  } catch (error) {
+    console.error('[GAS] openExistingActorStudio failed', error);
+    ui.notifications.error(error?.message || String(error));
+  } finally {
+    setTimeout(() => { isOpeningActorStudio = false; }, 250);
+  }
+}
+
+/**
  * Open Actor Studio for a new character.
  *
  * Positional: `openActorStudio(name, folder, type)`
@@ -321,6 +348,7 @@ export default {
   renderASButtonInCreateActorApplication,
   renderActorStudioSidebarButton,
   openActorStudio,
+  openExistingActorStudio,
   normalizeOpenActorStudioArgs,
   resolveActorFolderId,
   cleanupAllEventHandlers

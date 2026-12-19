@@ -2,6 +2,12 @@ import { get } from 'svelte/store';
 import { MODULE_ID } from '~/src/helpers/constants';
 import { bringActorStudioToFront, safeGetSetting } from '~/src/helpers/Utility';
 import { tabs, activeTab, dropItemRegistry, isLevelUp, levelUpTabs } from '~/src/stores/index.js';
+import {
+  maybeRestoreAdvancementProgress,
+  persistAdvancementProgress,
+  bindAdvancementProgressPersistence,
+  managerBelongsToDrop,
+} from '~/src/helpers/advancementProgress';
 
 // Helper to check if we're on first step based on version
 const isFirstAdvancementStep = (app) => {
@@ -19,7 +25,10 @@ export const renderAdvancementManager = async (app, html, data) => {
   const currentProcess = get(dropItemRegistry.currentProcess)
   const levelUpMode = get(isLevelUp) === true;
   const isCurrentProcessApp = Boolean(currentProcess?.app?.id && app?.id && currentProcess.app.id === app.id);
-  const shouldCaptureRender = Boolean(currentProcess?.id) && (isFirstAdvancementStep(app) || levelUpMode || isCurrentProcessApp);
+  const actorStudioOpen = Boolean(document.querySelector('#foundryvtt-actor-studio-pc-sheet'));
+  const shouldCaptureRender = Boolean(currentProcess?.id) && (
+    isFirstAdvancementStep(app) || levelUpMode || isCurrentProcessApp || actorStudioOpen
+  );
   
   if (shouldCaptureRender) {
     const appElement = $('#foundryvtt-actor-studio-pc-sheet');
@@ -28,7 +37,28 @@ export const renderAdvancementManager = async (app, html, data) => {
       if(disableAdvancementCapture) {
         return;
       }
+      // A later origin manager can render while the current drop is still open.
+      // Do not let that window replace the in-progress process or its saved step.
+      if (!managerBelongsToDrop(app, currentProcess.id)) {
+        window.GAS?.log?.d?.('[renderAdvancementManager] Ignoring manager that does not belong to current drop', {
+          dropId: currentProcess.id,
+          appId: app?.id
+        });
+        return;
+      }
       dropItemRegistry.updateCurrentProcess({ app, html, data })
+      app._gasDropId = currentProcess.id;
+      try {
+        await maybeRestoreAdvancementProgress(app);
+      } catch (error) {
+        window.GAS?.log?.w?.('[renderAdvancementManager] Failed to restore advancement progress', error);
+      }
+      try {
+        await persistAdvancementProgress(app, currentProcess.id);
+      } catch (error) {
+        window.GAS?.log?.w?.('[renderAdvancementManager] Failed to persist advancement progress', error);
+      }
+      bindAdvancementProgressPersistence(app);
       
       // Set the global advancement manager for feat selection
       // Try to get flows from various possible locations
@@ -53,6 +83,8 @@ export const renderAdvancementManager = async (app, html, data) => {
         activeTab.set('advancements');
         Hooks.call("gas.captureAdvancement");
         bringActorStudioToFront();
+      } else if (!document.querySelector('#foundryvtt-actor-studio-pc-sheet .gas-advancements')) {
+        Hooks.call("gas.captureAdvancement");
       }
     }
   }

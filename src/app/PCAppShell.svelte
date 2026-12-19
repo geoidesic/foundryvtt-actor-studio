@@ -13,11 +13,15 @@
   import { getWorkflowFSM, resetWorkflowFSM, WORKFLOW_EVENTS } from '~/src/helpers/WorkflowStateMachine';
   import { getLevelUpFSM, levelUpFSMContext, LEVELUP_EVENTS } from '~/src/helpers/LevelUpStateMachine';
   import { observeFoundryBodyTheme } from '~/src/helpers/syncAppThemeFromFoundryBody';
+  import { isIncompleteActorStudioCharacter, isWorldActor, resolveWorldActor } from '~/src/helpers/incompleteActor';
+  import { resumeIncompleteActorStudio } from '~/src/helpers/resumeActorStudio';
+  import { persistCurrentAdvancementProgress } from '~/src/helpers/advancementProgress';
 
   export let elementRoot; //- passed in by SvelteApplication
   export let documentStore; //- passed in by DocumentSheet.js where it attaches DocumentShell to the DOM body
   export let document; //- passed in by DocumentSheet.js where it attaches DocumentShell to the DOM body
   export let levelUp = false;
+  export let resume = false;
 
   //- register hooks
   // console.log('[PCAPP] Registering gas.close hook (once)');
@@ -107,6 +111,11 @@
       tabs.set(characterCreationTabs);
       activeTab.set(characterCreationTabs[0]?.id || 'abilities');
       getWorkflowFSM()
+
+      const existingActor = resolveWorldActor($documentStore) || $documentStore;
+      if (resume || (isWorldActor(existingActor) && isIncompleteActorStudioCharacter(existingActor))) {
+        await resumeIncompleteActorStudio(existingActor);
+      }
     }
     
     isLevelUp.set(levelUp);
@@ -167,9 +176,14 @@
     console.log('[PCAPP] ====== handleWorkflowStateChange COMPLETE ======');
   }
 
-  function gasClose() {
+  async function gasClose() {
     // console.log('[PCAPP] ====== gasClose CALLED ======');
     const closeTraceId = `pcapp-close-${Date.now()}`;
+    try {
+      await persistCurrentAdvancementProgress();
+    } catch (error) {
+      window.GAS?.log?.w?.('[PCAPP] Failed to persist advancement progress on close', error);
+    }
     console.warn(`[GAS_CLOSE_TRACE_CONSOLE] [${closeTraceId}] gasClose entered`, {
       levelUp,
       hasActorInGame: !!$actorInGame,

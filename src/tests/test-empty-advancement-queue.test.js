@@ -21,6 +21,8 @@ vi.mock('~/src/stores/index', () => ({
     update: vi.fn(),
     subscribe: vi.fn()
   },
+  isLevelUp: { value: false },
+  levelUpTabs: { value: [], update: vi.fn() },
   preAdvancementSelections: { set: vi.fn() },
   actorInGame: { value: null }
 }));
@@ -195,5 +197,73 @@ describe('empty advancement queue (#289)', () => {
 
     expect(manager.waitForEmptyTab).toHaveBeenCalledWith('advancements');
     expect(manager.removeAdvancementTab).toHaveBeenCalled();
+  });
+
+  it('does not skip waiting when an advancement manager is still open', async () => {
+    const emptyPanel = {
+      html: () => '',
+      length: 1,
+      find: () => ({ length: 0, each: () => {} })
+    };
+    const store = { value: [], remove: vi.fn() };
+    const inProcessStore = { value: { id: 'background' }, set: vi.fn() };
+    const manager = new AdvancementManager(store, inProcessStore, () => emptyPanel);
+
+    const originalQuery = global.document?.querySelector;
+    let open = true;
+    global.document = global.document || {};
+    global.document.querySelector = vi.fn((selector) => {
+      const value = String(selector);
+      if (value.includes('foundryvtt-actor-studio')) return null;
+      if (value.includes('advancement.manager') || value.includes('gas-advancements')) {
+        return open ? { id: 'actor-1-advancement' } : null;
+      }
+      return originalQuery ? originalQuery.call(document, selector) : null;
+    });
+
+    vi.spyOn(manager, 'waitForEmptyTab').mockResolvedValue(undefined);
+    vi.spyOn(manager, 'removeAdvancementTab').mockImplementation(() => {});
+    vi.spyOn(manager, 'waitForCapturedManagerOrClose').mockImplementation(async () => {
+      emptyPanel.html = () => '<div class="gas-advancements">step</div>';
+      open = false;
+    });
+
+    await manager.watchAdvancementManager();
+
+    expect(manager.waitForCapturedManagerOrClose).toHaveBeenCalled();
+    expect(manager.waitForEmptyTab).toHaveBeenCalledWith('advancements');
+
+    if (originalQuery) global.document.querySelector = originalQuery;
+  });
+
+  it('does not treat a restore re-render gap as a finished advancement tab', async () => {
+    const emptyPanel = {
+      html: () => '',
+      length: 1,
+      find: () => ({ length: 0, each: () => {} })
+    };
+    const inProcessStore = { value: { id: 'background' }, set: vi.fn() };
+    const manager = new AdvancementManager({ value: [], remove: vi.fn() }, inProcessStore, () => emptyPanel);
+    manager._advancementPanelHadContent = true;
+
+    const originalQuery = global.document?.querySelector;
+    global.document = global.document || {};
+    global.document.querySelector = vi.fn((selector) => {
+      const value = String(selector);
+      if (value.includes('advancement.manager')) return { id: 'actor-1-advancement' };
+      return originalQuery ? originalQuery.call(document, selector) : null;
+    });
+    globalThis.foundry = {
+      applications: {
+        instances: {
+          values: () => [{ id: 'actor-1-advancement', rendered: true, constructor: { name: 'AdvancementManager' } }]
+        }
+      }
+    };
+
+    expect(manager.isTabContentEmpty('advancements')).toBe(false);
+
+    if (originalQuery) global.document.querySelector = originalQuery;
+    delete globalThis.foundry;
   });
 });

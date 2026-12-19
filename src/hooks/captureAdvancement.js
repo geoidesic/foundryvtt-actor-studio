@@ -1556,9 +1556,29 @@ export const captureAdvancement = (initial = false) => {
     const panelElement = $(
       '#foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .container .content, #foundryvtt-actor-studio-pc-sheet .window-content main section.a .tab-content .content'
     ).first();
+    if (!panelElement?.length) {
+      window.GAS.log.d('[gas.captureAdvancement] Advancements panel is not mounted yet');
+      return;
+    }
+
+    const liveElement = getAdvancementElement(currentProcess);
+    const liveNode = liveElement?.[0] ?? currentProcess?.app?.element ?? null;
+    const appended = panelElement.find(`[gas-appid="${currentProcess.id}"]`);
+    const appendedNode = appended?.[0] ?? null;
+    const staleCapture = Boolean(
+      appendedNode
+      && liveNode
+      && appendedNode !== liveNode
+      && !(typeof appendedNode.contains === 'function' && appendedNode.contains(liveNode))
+    );
+    if (staleCapture) {
+      window.GAS.log.d('[gas.captureAdvancement] Replacing stale captured manager element', currentProcess.id);
+      appended.remove();
+    }
+
     if (!isAppElementAppended(currentProcess.id)) {
       window.GAS.log.d(currentProcess);
-      const element = getAdvancementElement(currentProcess);
+      const element = liveElement;
       if(element) {
         window.GAS.log.d('[gas.captureAdvancement] Got element, appending to panel');
         element.removeClass(); // Remove all classes from the root element itself
