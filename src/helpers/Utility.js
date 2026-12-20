@@ -866,6 +866,9 @@ function scheduleSanitizeAndPersistCompendiumSources() {
     try {
       await game.settings.set(MODULE_ID, 'compendiumSources', cleaned);
       invalidateSubclassPackIndexCache();
+      import('~/src/stores/spellSelection.js')
+        .then(({ invalidateSpellLoadCache }) => invalidateSpellLoadCache())
+        .catch(() => {});
       window.GAS?.log?.i?.(
         '[Utility] Removed invalid compendium packs for',
         cleanedTypes.join(', '),

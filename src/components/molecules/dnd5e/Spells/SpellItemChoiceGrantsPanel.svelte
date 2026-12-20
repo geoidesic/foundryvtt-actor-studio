@@ -289,11 +289,8 @@
       flex: 0 0 auto
       width: 100%
       max-height: none
-      min-height: 18rem
+      min-height: 0
       overflow: visible
-
-      .grant-panels
-        min-height: 14rem
 
       .left-panel, .right-panel
         max-height: 28rem

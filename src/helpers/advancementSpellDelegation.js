@@ -22,13 +22,21 @@ export function isSpellItemChoiceAdvancement(advancement) {
   if (!advancement || advancement.type !== 'ItemChoice') return false;
 
   const configuration = advancement.configuration || {};
-  if (configuration.type === 'spell') return true;
+  const choiceType = configuration.type;
+  if (choiceType === 'spell') return true;
 
   const restrictionType = configuration.restriction?.type || advancement.restriction?.type;
   if (restrictionType === 'spell') return true;
 
-  // Spell-config block present (ability / preparation rules) implies a spell ItemChoice.
-  if (configuration.spell != null) return true;
+  // dnd5e 3.x gives every ItemChoice a default configuration.spell object,
+  // including feat choices such as Sorcerer Metamagic. An explicit non-spell
+  // choice type means this is not a spell grant.
+  if (choiceType && choiceType !== 'spell') return false;
+  if (restrictionType && restrictionType !== 'spell') return false;
+
+  // Spell-config block present (ability / preparation rules) implies a spell ItemChoice
+  // only when the choice type does not say otherwise.
+  if (configuration.spell != null && !choiceType) return true;
 
   return false;
 }

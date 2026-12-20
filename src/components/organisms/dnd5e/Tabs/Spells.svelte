@@ -515,27 +515,34 @@
 
       if (isCancelled()) return;
 
-      if (loadIds === null) {
-        await loadAvailableSpells(null, { isCancelled });
-      } else if (loadIds.length) {
-        await loadAvailableSpells(
-          loadIds.length === 1 ? loadIds[0] : loadIds,
-          { isCancelled }
-        );
-      } else {
-        availableSpells.set([]);
-      }
+      const classLoad = loadIds === null
+        ? loadAvailableSpells(null, { isCancelled })
+        : loadIds.length
+          ? loadAvailableSpells(
+            loadIds.length === 1 ? loadIds[0] : loadIds,
+            { isCancelled }
+          )
+          : Promise.resolve().then(() => {
+            if (!isCancelled()) availableSpells.set([]);
+            return [];
+          });
 
-      if (isCancelled()) return;
-
+      let grantLoad = null;
       if (classHasSpellPicksNow && grants.length) {
         const grantLoadIds = grantLists.length ? grantLists : null;
-        const loadedGrants = await loadAvailableSpells(
+        grantLoad = loadAvailableSpells(
           grantLoadIds && grantLoadIds.length === 1 ? grantLoadIds[0] : grantLoadIds,
           { isCancelled, commit: false, notifyMissingSources: false }
         );
-        if (!isCancelled()) grantAvailableSpells = Array.isArray(loadedGrants) ? loadedGrants : [];
-      } else if (!isCancelled()) {
+      }
+
+      const [, loadedGrants] = await Promise.all([classLoad, grantLoad]);
+
+      if (isCancelled()) return;
+
+      if (grantLoad) {
+        grantAvailableSpells = Array.isArray(loadedGrants) ? loadedGrants : [];
+      } else {
         grantAvailableSpells = get(availableSpells) || [];
       }
     } finally {
@@ -557,17 +564,31 @@
     const loadKey = `${spellActor.id || spellActor.name || ''}:${grantListsKey}`;
     if (loadKey && loadKey !== lastGrantSpellLoadKey) {
       lastGrantSpellLoadKey = loadKey;
-      loadSpellsForActorAndGrants(spellActor);
+      loadSpellsForActorAndGrants(spellActor).catch((error) => {
+        window.GAS?.log?.w?.('[SPELLS] Failed to load spells, retrying once:', error);
+        if (lastGrantSpellLoadKey !== loadKey) return;
+        loadSpellsForActorAndGrants(spellActor).catch((retryError) => {
+          if (lastGrantSpellLoadKey === loadKey) lastGrantSpellLoadKey = '';
+          window.GAS?.log?.w?.('[SPELLS] Failed to load spells:', retryError);
+        });
+      });
     }
   }
 
   // Fetch spells when component mounts
   onMount(async () => {
-    lastGrantSpellLoadKey = '';
-    await loadSpellsForActorAndGrants(spellActor);
-    lastGrantSpellLoadKey = `${spellActor?.id || spellActor?.name || ''}:${
+    const mountLoadKey = `${spellActor?.id || spellActor?.name || ''}:${
       ($pendingSpellItemChoiceGrants || []).flatMap((g) => g.spellLists || []).slice().sort().join('|')
     }`;
+    if (!lastGrantSpellLoadKey || lastGrantSpellLoadKey !== mountLoadKey) {
+      lastGrantSpellLoadKey = mountLoadKey;
+      try {
+        await loadSpellsForActorAndGrants(spellActor);
+      } catch (error) {
+        if (lastGrantSpellLoadKey === mountLoadKey) lastGrantSpellLoadKey = '';
+        window.GAS?.log?.w?.('[SPELLS] Failed to load spells:', error);
+      }
+    }
     window.GAS.log.d('[SPELLS] Component mounted, availableSpells:', $availableSpells.length, 'grants:', $pendingSpellItemChoiceGrants.length, {
       actorName: spellActor?.name,
       actorInGame: $actorInGame?.name,
@@ -973,6 +994,6 @@ spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
     height: auto
     width: 100%
     flex: 1 0 auto
-    min-height: 22rem
+    min-height: 16rem
     min-width: 0
 </style>

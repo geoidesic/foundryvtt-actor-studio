@@ -1033,12 +1033,170 @@ export function initializeSpellSelection(actor) {
   }
 }
 
-// Function to fetch spells from compendiums with hybrid approach for class filtering
+const spellPackDocumentCache = new Map();
+const spellPackIndexCache = new Map();
+const spellResultCache = new Map();
+const spellResultInflight = new Map();
+let spellCacheHooksBound = false;
+
+function packCacheId(pack) {
+  return pack?.collection || pack?.metadata?.id || pack?.metadata?.name || '';
+}
+
+export function invalidateSpellLoadCache() {
+  spellPackDocumentCache.clear();
+  spellPackIndexCache.clear();
+  spellResultCache.clear();
+  spellResultInflight.clear();
+}
+
+function bindSpellCacheInvalidation() {
+  if (spellCacheHooksBound || typeof Hooks === 'undefined' || typeof Hooks.on !== 'function') return;
+  spellCacheHooksBound = true;
+  Hooks.on('updateCompendium', () => invalidateSpellLoadCache());
+  Hooks.on('createCompendium', () => invalidateSpellLoadCache());
+  Hooks.on('deleteCompendium', () => invalidateSpellLoadCache());
+  for (const hook of [
+    'createJournalEntry',
+    'updateJournalEntry',
+    'deleteJournalEntry',
+    'createJournalEntryPage',
+    'updateJournalEntryPage',
+    'deleteJournalEntryPage'
+  ]) {
+    Hooks.on(hook, () => invalidateSpellLoadCache());
+  }
+  Hooks.on('updateSetting', (setting) => {
+    const key = setting?.key || '';
+    if (key === `${MODULE_ID}.customSpellLists` || key === `${MODULE_ID}.compendiumSources`) {
+      invalidateSpellLoadCache();
+    }
+  });
+}
+
+function cachedPackDocuments(pack) {
+  bindSpellCacheInvalidation();
+  const key = packCacheId(pack);
+  const cached = spellPackDocumentCache.get(key);
+  if (cached) return cached;
+  const pending = Promise.resolve()
+    .then(() => pack.getDocuments())
+    .catch((error) => {
+      spellPackDocumentCache.delete(key);
+      throw error;
+    });
+  spellPackDocumentCache.set(key, pending);
+  return pending;
+}
+
+function cachedPackIndex(pack, options) {
+  bindSpellCacheInvalidation();
+  const fields = [...(options?.fields || [])].sort().join(',');
+  const key = `${packCacheId(pack)}::${fields}`;
+  const cached = spellPackIndexCache.get(key);
+  if (cached) return cached;
+  const pending = Promise.resolve()
+    .then(() => pack.getIndex(options))
+    .catch((error) => {
+      spellPackIndexCache.delete(key);
+      throw error;
+    });
+  spellPackIndexCache.set(key, pending);
+  return pending;
+}
+
+function settingValue(key, fallback) {
+  try {
+    if (typeof game === 'undefined' || !game.settings?.get) return fallback;
+    const value = game.settings.get(MODULE_ID, key);
+    return value === undefined ? fallback : value;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function spellLoadCacheKey(characterClassName) {
+  const packs = getPacksFromSettings('spells') || [];
+  const ids = Array.isArray(characterClassName) ? characterClassName : [characterClassName];
+  const tcrActive = typeof game !== 'undefined' && game.modules?.get('tcr-main-module')?.active;
+  let tcrUuids = [];
+  if (tcrActive) {
+    try {
+      const levelUp = get(isLevelUp);
+      tcrUuids = collectTcrSpellClassUuids({
+        actor: get(currentCharacter),
+        selectedClass: levelUp ? null : get(characterClass),
+        selectedSubClass: levelUp ? null : get(characterSubClass),
+        levelUpClass: levelUp ? get(levelUpClassObject) : null,
+        levelUpClassUuid: levelUp ? get(classUuidForLevelUp) : null
+      });
+    } catch (_) {
+      tcrUuids = [];
+    }
+  }
+
+  return JSON.stringify({
+    ids: ids.map((id) => String(id || '').toLowerCase()).filter(Boolean).sort(),
+    packs: packs.map(packCacheId),
+    version: window.GAS?.dnd5eVersion ?? null,
+    tcr: Boolean(tcrActive),
+    tcrUuids: [...tcrUuids].map(String).sort(),
+    customLists: isCustomSpellListFilteringEnabled(),
+    dt: settingValue('enable-donation-tracker', false),
+    dtUnregistered: settingValue('enable-donation-tracker-unregistered-access', false),
+    user: typeof game !== 'undefined' ? game.user?.id ?? null : null,
+    gm: typeof game !== 'undefined' ? Boolean(game.user?.isGM) : false
+  });
+}
+
+/**
+ * Fetch spells, reusing cached compendium documents and previously filtered results.
+ */
 export async function loadAvailableSpells(characterClassName = null, options = {}) {
+  const {
+    isCancelled = () => false,
+    commit = true
+  } = options || {};
+
+  const key = spellLoadCacheKey(characterClassName);
+  let spells = spellResultCache.get(key);
+
+  if (!spells) {
+    let pending = spellResultInflight.get(key);
+    if (!pending) {
+      const outcome = { failed: false };
+      pending = loadAvailableSpellsUncached(characterClassName, {
+        ...options,
+        commit: false,
+        isCancelled: () => false,
+        outcome
+      }).then((loaded) => {
+        const result = Array.isArray(loaded) ? loaded : [];
+        if (spellResultInflight.get(key) === pending) {
+          if (!outcome.failed) spellResultCache.set(key, result);
+          spellResultInflight.delete(key);
+        }
+        return result;
+      }).catch((error) => {
+        if (spellResultInflight.get(key) === pending) spellResultInflight.delete(key);
+        throw error;
+      });
+      spellResultInflight.set(key, pending);
+    }
+    spells = await pending;
+  }
+
+  if (commit && !isCancelled()) availableSpells.set(spells);
+  return spells;
+}
+
+// Function to fetch spells from compendiums with hybrid approach for class filtering
+async function loadAvailableSpellsUncached(characterClassName = null, options = {}) {
   const {
     notifyMissingSources = true,
     isCancelled = () => false,
-    commit = true
+    commit = true,
+    outcome = null
   } = options || {};
 
   try {
@@ -1142,7 +1300,7 @@ export async function loadAvailableSpells(characterClassName = null, options = {
           const seenUuids = new Set(allSpells.map((spell) => spell.uuid).filter(Boolean));
           for (const pack of packs) {
             try {
-              const index = await pack.getIndex({
+              const index = await cachedPackIndex(pack, {
                 fields: ['system.level', 'system.school', 'system.identifier']
               });
               for (const entry of index.values()) {
@@ -1164,6 +1322,12 @@ export async function loadAvailableSpells(characterClassName = null, options = {
       }
     }
 
+    // dnd5e 3.x reads full pack documents. Start every configured pack together
+    // so the loop below reuses those in-flight reads instead of loading packs one by one.
+    if (characterClassName && !(window.GAS?.dnd5eVersion >= 4)) {
+      await Promise.all(packs.map((pack) => cachedPackDocuments(pack).catch(() => [])));
+    }
+
     for (const pack of packs) {
       // window.GAS.log.d('[SPELLS DEBUG] Processing pack:', pack.collection);
 
@@ -1182,7 +1346,7 @@ export async function loadAvailableSpells(characterClassName = null, options = {
           window.GAS.log.d(`[SPELLS DEBUG] D&D 5e v4+ - Processing pack with class filtering: ${pack.collection}, checking classes:`, classNamesToCheck);
 
           // Load all documents from the pack
-          const allDocs = await pack.getDocuments();
+          const allDocs = await cachedPackDocuments(pack);
           window.GAS.log.d(`[SPELLS DEBUG] Loaded ${allDocs.length} documents from ${pack.collection}`);
 
           const filteredSpells = [];
@@ -1219,7 +1383,7 @@ export async function loadAvailableSpells(characterClassName = null, options = {
             // Load full documents so we can read flags (flags are not indexed).
             window.GAS.log.d('[SPELLS DEBUG] tcr-main-module detected – using flag-based class filtering for D&D 5e v3.x');
 
-            const allDocs = await pack.getDocuments();
+            const allDocs = await cachedPackDocuments(pack);
 
             // Filter by donation tracker permissions
             const dtFilteredDocs = filterDocumentsByDT(pack, allDocs);
@@ -1288,7 +1452,7 @@ export async function loadAvailableSpells(characterClassName = null, options = {
             // D&D 5e v3.x without tcr-main-module.
             // Spells themselves usually lack class labels, but PHB / other modules
             // still provide class spell lists as JournalEntryPage documents.
-            const allDocs = await pack.getDocuments();
+            const allDocs = await cachedPackDocuments(pack);
             const dtFilteredDocs = filterDocumentsByDT(pack, allDocs);
             window.GAS.log.d(`[SPELLS DEBUG] D&D 5e v3.x: after DT filtering ${dtFilteredDocs.length} documents from ${pack.collection}`);
 
@@ -1327,7 +1491,7 @@ export async function loadAvailableSpells(characterClassName = null, options = {
         // window.GAS.log.d('[SPELLS DEBUG] Using index-only approach (no class filtering)');
 
         // Get basic index with system properties (these ARE indexable)
-        const index = await pack.getIndex({
+        const index = await cachedPackIndex(pack, {
           fields: [
             'system.level',
             'system.school',
@@ -1402,6 +1566,7 @@ export async function loadAvailableSpells(characterClassName = null, options = {
     return uniqueSpells;
   } catch (error) {
     console.error("Error loading available spells:", error);
+    if (outcome) outcome.failed = true;
     if (commit && !isCancelled()) availableSpells.set([]);
     return [];
   }

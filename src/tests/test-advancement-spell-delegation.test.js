@@ -51,6 +51,35 @@ describe('advancementSpellDelegation', () => {
     expect(isSpellItemChoiceAdvancement({ type: 'ItemGrant' })).toBe(false);
   });
 
+  it('does not treat dnd5e 3.x feat ItemChoices as spell grants because they include a default spell block', () => {
+    expect(isSpellItemChoiceAdvancement({
+      type: 'ItemChoice',
+      title: 'Metamagic',
+      configuration: {
+        type: 'feat',
+        spell: {
+          ability: '',
+          preparation: '',
+          uses: { max: '', per: '' }
+        },
+        restriction: { type: 'class', subtype: 'metamagic', level: '' }
+      }
+    })).toBe(false);
+
+    expect(isSpellItemChoiceAdvancement({
+      type: 'ItemChoice',
+      title: 'Magical Secrets',
+      configuration: {
+        type: 'spell',
+        spell: {
+          ability: '',
+          preparation: '',
+          uses: { max: '', per: '' }
+        }
+      }
+    })).toBe(true);
+  });
+
   it('reads advancement from flow', () => {
     expect(isSpellItemChoiceFlow({
       advancement: { type: 'ItemChoice', configuration: { type: 'spell' } }

@@ -7,6 +7,7 @@
   import { Timing } from '@typhonjs-fvtt/runtime/util';
   import { MODULE_ID, DEFAULT_SOURCES } from '~/src/helpers/constants';
   import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion, sanitizeCompendiumSourcesSettings, invalidateSubclassPackIndexCache } from '~/src/helpers/Utility';
+  import { invalidateSpellLoadCache } from '~/src/stores/spellSelection';
 
   export let elementRoot;
 
@@ -149,6 +150,7 @@
     selectedSources = cleaned;
     await game.settings.set(MODULE_ID, 'compendiumSources', cleaned);
     invalidateSubclassPackIndexCache();
+    invalidateSpellLoadCache();
 
     const result = await showReloadRequiredConfirm({ world: true });
 
