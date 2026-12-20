@@ -283,6 +283,13 @@
     flex-direction: column
     width: 100%
     min-height: 12rem
+    min-width: 0
+
+    &:not(.fill-layout)
+      flex: 0 1 auto
+      max-height: 45%
+      min-height: 0
+      overflow: hidden
 
     &.fill-layout
       flex: 1

@@ -754,7 +754,7 @@
 </script>
 
 <template lang="pug">
-spells-tab-container(clas:readonlys="{isDisabled}")
+spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
  
   +if("isDisabled")
     .info-message {t('Spells.SpellsReadOnly')}
@@ -795,17 +795,17 @@ spells-tab-container(clas:readonlys="{isDisabled}")
           cantripCountAtLimit="{cantripCountAtLimit}"
           spellCountAtLimit="{spellCountAtLimit}"
         )
+    SpellItemChoiceGrantsPanel(
+      availableSpells="{$availableSpells}"
+      isDisabled="{isDisabled}"
+      loading="{loading}"
+      fillLayout="{!hasClassSpellPicks}"
+      filterSpellForGrant="{filterSpellForGrant}"
+    )
     .spells-tab
       +if("!loading && !hasClassSpellPicks && !($pendingSpellItemChoiceGrants?.length)")
         .info-message
           p {t('Spells.NoFeatureSpellGrantsFound')}
-      SpellItemChoiceGrantsPanel(
-        availableSpells="{$availableSpells}"
-        isDisabled="{isDisabled}"
-        loading="{loading}"
-        fillLayout="{!hasClassSpellPicks}"
-        filterSpellForGrant="{filterSpellForGrant}"
-      )
       +if("hasClassSpellPicks")
         SelectedSpellsPanel(
           scrolled="{scrolled}"
@@ -853,11 +853,14 @@ spells-tab-container(clas:readonlys="{isDisabled}")
 <style lang="sass">
   @import "../../../../../styles/Mixins.sass"
 
-  .spells-tab-container 
+  spells-tab-container,
+  .spells-tab-container
     height: 100%
     width: 100%
+    min-height: 0
     display: flex
     flex-direction: column
+    overflow: hidden
 
     &.readonly
       opacity: 0.7
@@ -951,7 +954,9 @@ spells-tab-container(clas:readonlys="{isDisabled}")
 
   .spells-tab
     display: flex
-    height: 100%
+    height: auto
     width: 100%
     flex: 1
+    min-height: 0
+    min-width: 0
 </style>
