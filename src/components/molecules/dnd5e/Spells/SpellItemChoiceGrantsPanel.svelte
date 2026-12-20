@@ -286,10 +286,17 @@
     min-width: 0
 
     &:not(.fill-layout)
-      flex: 0 1 auto
-      max-height: 45%
-      min-height: 0
-      overflow: hidden
+      flex: 0 0 auto
+      width: 100%
+      max-height: none
+      min-height: 18rem
+      overflow: visible
+
+      .grant-panels
+        min-height: 14rem
+
+      .left-panel, .right-panel
+        max-height: 28rem
 
     &.fill-layout
       flex: 1

@@ -1037,7 +1037,8 @@ export function initializeSpellSelection(actor) {
 export async function loadAvailableSpells(characterClassName = null, options = {}) {
   const {
     notifyMissingSources = true,
-    isCancelled = () => false
+    isCancelled = () => false,
+    commit = true
   } = options || {};
 
   try {
@@ -1053,10 +1054,10 @@ export async function loadAvailableSpells(characterClassName = null, options = {
     });
 
     if (!packs || packs.length === 0) {
-      if (!isCancelled()) availableSpells.set([]);
+      if (commit && !isCancelled()) availableSpells.set([]);
       console.warn("[SPELLS DEBUG] No spell compendiums configured in settings");
       // window.GAS.log.d("[SPELLS DEBUG] No spell compendiums configured");
-      return;
+      return [];
     }
 
     if (isCancelled()) return;
@@ -1379,10 +1380,10 @@ export async function loadAvailableSpells(characterClassName = null, options = {
       return a.name.localeCompare(b.name);
     });
 
-    if (isCancelled()) return;
+    if (isCancelled()) return uniqueSpells;
 
     // Update the store with spells
-    availableSpells.set(uniqueSpells);
+    if (commit) availableSpells.set(uniqueSpells);
     window.GAS.log.d('[SPELLS] Final loaded spells:', uniqueSpells.length);
     window.GAS.log.d('[SPELLS DEBUG] FINAL RESULT: Set availableSpells store with', uniqueSpells.length, 'spells for class:', characterClassName);
     if (uniqueSpells.length === 0) {
@@ -1398,9 +1399,11 @@ export async function loadAvailableSpells(characterClassName = null, options = {
       }
     }
 
+    return uniqueSpells;
   } catch (error) {
     console.error("Error loading available spells:", error);
-    if (!isCancelled()) availableSpells.set([]);
+    if (commit && !isCancelled()) availableSpells.set([]);
+    return [];
   }
 }
 

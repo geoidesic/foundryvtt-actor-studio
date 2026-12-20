@@ -461,6 +461,7 @@
   }
 
   let spellLoadGeneration = 0;
+  let grantAvailableSpells = [];
 
   async function loadSpellsForActorAndGrants(activeActor) {
     const loadGeneration = ++spellLoadGeneration;
@@ -482,7 +483,7 @@
         .filter(Boolean);
 
       // Fighter + Magic Initiate: load grant lists only (class has no spell list).
-      // Caster + grants: merge both.
+      // Caster + grants: keep the class list separate from feature-grant lists.
       // Never fall back to a non-caster class id when grants are pending — that
       // yields an empty pool and "No spells available".
       const classHasSpellPicksNow = Boolean(
@@ -492,7 +493,7 @@
       );
       let loadIds;
       if (classHasSpellPicksNow) {
-        loadIds = [...new Set([...normalizedClassIds, ...grantLists])];
+        loadIds = normalizedClassIds;
       } else if (grantLists.length) {
         loadIds = grantLists;
       } else if (grants.length) {
@@ -523,6 +524,19 @@
         );
       } else {
         availableSpells.set([]);
+      }
+
+      if (isCancelled()) return;
+
+      if (classHasSpellPicksNow && grants.length) {
+        const grantLoadIds = grantLists.length ? grantLists : null;
+        const loadedGrants = await loadAvailableSpells(
+          grantLoadIds && grantLoadIds.length === 1 ? grantLoadIds[0] : grantLoadIds,
+          { isCancelled, commit: false, notifyMissingSources: false }
+        );
+        if (!isCancelled()) grantAvailableSpells = Array.isArray(loadedGrants) ? loadedGrants : [];
+      } else if (!isCancelled()) {
+        grantAvailableSpells = get(availableSpells) || [];
       }
     } finally {
       if (!isCancelled()) loading = false;
@@ -796,7 +810,7 @@ spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
           spellCountAtLimit="{spellCountAtLimit}"
         )
     SpellItemChoiceGrantsPanel(
-      availableSpells="{$availableSpells}"
+      availableSpells="{hasClassSpellPicks ? grantAvailableSpells : $availableSpells}"
       isDisabled="{isDisabled}"
       loading="{loading}"
       fillLayout="{!hasClassSpellPicks}"
@@ -860,7 +874,8 @@ spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
     min-height: 0
     display: flex
     flex-direction: column
-    overflow: hidden
+    overflow-x: hidden
+    overflow-y: auto
 
     &.readonly
       opacity: 0.7
@@ -954,9 +969,10 @@ spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
 
   .spells-tab
     display: flex
+    flex-direction: row
     height: auto
     width: 100%
-    flex: 1
-    min-height: 0
+    flex: 1 0 auto
+    min-height: 22rem
     min-width: 0
 </style>

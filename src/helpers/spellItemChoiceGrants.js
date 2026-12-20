@@ -356,15 +356,107 @@ export async function applySpellItemChoiceGrant(actor, grant, spellUuids, abilit
     if (doc?.id && uuid) existing[doc.id] = uuid;
   });
 
-  const updates = {
-    [`system.advancement.${grant.advancementId}.value.added.${level}`]: existing
-  };
-  if (abilityVal) {
-    updates[`system.advancement.${grant.advancementId}.value.ability`] = abilityVal;
+  await writeSpellItemChoiceAdvancementValue(item, grant.advancementId, level, existing, abilityVal);
+  return true;
+}
+
+function clonePlain(value) {
+  if (value == null) return value;
+  if (typeof foundry !== 'undefined' && foundry.utils?.deepClone) {
+    return foundry.utils.deepClone(value);
+  }
+  return JSON.parse(JSON.stringify(value));
+}
+
+function advancementSource(item) {
+  return item?._source?.system?.advancement ?? item?.system?.advancement;
+}
+
+function entryId(entry) {
+  return entry?._id ?? entry?.id ?? null;
+}
+
+/**
+ * dnd5e 3.x stores system.advancement as an array. A dotted update keyed by
+ * advancement id turns that array into an object, and class migration then
+ * throws `system.advancement.find is not a function`.
+ * If a previous write already produced that object, restore the array.
+ */
+export function advancementArrayFromSource(source) {
+  if (Array.isArray(source)) return clonePlain(source);
+  if (!source || typeof source !== 'object') return null;
+  if (typeof source.toObject === 'function') {
+    try {
+      const serialized = source.toObject();
+      if (Array.isArray(serialized)) return clonePlain(serialized);
+    } catch (_) {
+      // fall through
+    }
   }
 
+  const entries = Object.entries(source).filter(([, value]) => value && typeof value === 'object');
+  if (!entries.length) return null;
+  const hasNumericKeys = entries.some(([key]) => /^\d+$/.test(key));
+
+  // Object keyed by advancement id is the newer mapping shape. Only treat it as
+  // a damaged array when numeric indexes are present, which happens when an
+  // array received named properties.
+  if (!hasNumericKeys) return null;
+
+  entries.sort(([a], [b]) => {
+    const an = /^\d+$/.test(a);
+    const bn = /^\d+$/.test(b);
+    if (an && bn) return Number(a) - Number(b);
+    if (an) return -1;
+    if (bn) return 1;
+    return 0;
+  });
+  const restored = [];
+  const positions = new Map();
+  for (const [key, value] of entries) {
+    const entry = clonePlain(value);
+    if (!entryId(entry) && !/^\d+$/.test(key)) entry._id = key;
+    const id = entryId(entry);
+    if (id && positions.has(id)) {
+      // A named property added by a dotted update holds the newer value.
+      if (!/^\d+$/.test(key)) restored[positions.get(id)] = entry;
+      continue;
+    }
+    if (id) positions.set(id, restored.length);
+    restored.push(entry);
+  }
+  return restored;
+}
+
+/**
+ * Persist ItemChoice value.added without changing an array advancement into an object.
+ */
+export async function writeSpellItemChoiceAdvancementValue(item, advancementId, level, added, abilityVal = null) {
+  const source = advancementSource(item);
+  const array = advancementArrayFromSource(source);
+
+  if (array) {
+    const index = array.findIndex((entry) => entryId(entry) === advancementId);
+    if (index === -1) {
+      throw new Error(`Advancement ${advancementId} was not found on ${item.name || item.id}`);
+    }
+    const entry = array[index];
+    entry.value = entry.value && typeof entry.value === 'object' ? entry.value : {};
+    entry.value.added = entry.value.added && typeof entry.value.added === 'object' ? entry.value.added : {};
+    entry.value.added[level] = added;
+    if (abilityVal) entry.value.ability = abilityVal;
+
+    await item.update({ 'system.advancement': array });
+    return;
+  }
+
+  const updates = {
+    [`system.advancement.${advancementId}.value.added.${level}`]: added
+  };
+  if (abilityVal) {
+    updates[`system.advancement.${advancementId}.value.ability`] = abilityVal;
+  }
   await item.update(updates);
-  return true;
 }
 
 /**

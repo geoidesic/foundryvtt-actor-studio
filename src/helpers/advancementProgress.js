@@ -257,6 +257,32 @@ function findCloneOriginItem(clone, worldActor, dropId) {
     || null;
 }
 
+function setAdvancementValue(item, id, value) {
+  const source = item?._source?.system?.advancement;
+  const live = item?.system?.advancement;
+  const array = Array.isArray(source) ? source : (Array.isArray(live) ? live : null);
+
+  if (array) {
+    const target = array.find((adv) => (adv?._id ?? adv?.id) === id);
+    if (target) target.value = value;
+    const liveTarget = Array.isArray(live)
+      ? live.find((adv) => (adv?._id ?? adv?.id) === id)
+      : null;
+    if (liveTarget && liveTarget !== target) liveTarget.value = value;
+    return;
+  }
+
+  if (typeof item.updateSource === 'function') {
+    item.updateSource({ [`system.advancement.${id}.value`]: value });
+    return;
+  }
+
+  const target = advancementEntriesToArray(live).find((adv) => (adv?._id ?? adv?.id) === id)
+    ?? live?.[id]
+    ?? live?.get?.(id);
+  if (target) target.value = value;
+}
+
 function applySavedStepValues(liveClone, stepValues) {
   if (!liveClone || !stepValues || typeof stepValues !== 'object') return;
   for (const item of getItemsArray(liveClone.items)) {
@@ -266,11 +292,7 @@ function applySavedStepValues(liveClone, stepValues) {
       const match = Object.entries(stepValues).find(([key]) => key.startsWith(`${id}:`));
       if (!match || match[1] == null) continue;
       const value = plainValue(match[1]);
-      if (typeof item.updateSource === 'function') {
-        item.updateSource({ [`system.advancement.${id}.value`]: value });
-      } else {
-        entry.value = value;
-      }
+      setAdvancementValue(item, id, value);
     }
   }
 }
@@ -282,14 +304,7 @@ function copySystemAdvancementValues(fromItem, toItem) {
     const id = entry?._id ?? entry?.id;
     if (!id || entry.value == null) continue;
     const value = plainValue(entry.value);
-    if (typeof toItem.updateSource === 'function') {
-      toItem.updateSource({ [`system.advancement.${id}.value`]: value });
-    } else if (toItem.system?.advancement) {
-      const target = Array.isArray(toItem.system.advancement)
-        ? toItem.system.advancement.find((adv) => (adv._id ?? adv.id) === id)
-        : toItem.system.advancement[id] ?? toItem.system.advancement.get?.(id);
-      if (target) target.value = value;
-    }
+    setAdvancementValue(toItem, id, value);
   }
 }
 

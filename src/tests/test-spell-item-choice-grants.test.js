@@ -15,7 +15,9 @@ import {
   getItemAdvancementEntries,
   hasPendingSpellItemChoiceGrants,
   spellLevelRangeFromRestriction,
-  spellListIdentifiersFromRestriction
+  spellListIdentifiersFromRestriction,
+  advancementArrayFromSource,
+  writeSpellItemChoiceAdvancementValue
 } from '~/src/helpers/spellItemChoiceGrants';
 
 describe('spellItemChoiceGrants', () => {
@@ -234,6 +236,73 @@ describe('spellItemChoiceGrants', () => {
     const grants = collectPendingSpellItemChoiceGrants(actor);
     expect(grants.length).toBeGreaterThanOrEqual(1);
     expect(grants[0].remaining).toBe(2);
+  });
+
+  it('writes spell grant choices into array advancements without converting them to objects', async () => {
+    const item = {
+      name: 'Sorcerer',
+      type: 'class',
+      _source: {
+        system: {
+          advancement: [
+            { _id: 'trait', type: 'Trait', value: {} },
+            { _id: 'grant1', type: 'ItemChoice', value: { added: {} } }
+          ]
+        }
+      },
+      update: vi.fn(async (changes) => {
+        item.updated = changes;
+      })
+    };
+
+    await writeSpellItemChoiceAdvancementValue(item, 'grant1', 0, { spellA: 'Compendium.dnd5e.spells.Item.a' }, 'cha');
+
+    const written = item.update.mock.calls[0][0]['system.advancement'];
+    expect(Array.isArray(written)).toBe(true);
+    expect(written.find((entry) => entry._id === 'grant1').value.added[0]).toEqual({
+      spellA: 'Compendium.dnd5e.spells.Item.a'
+    });
+    expect(written.find((entry) => entry._id === 'grant1').value.ability).toBe('cha');
+    expect(Object.keys(item.update.mock.calls[0][0])).toEqual(['system.advancement']);
+  });
+
+  it('repairs an array advancement that a dotted update turned into an object', async () => {
+    const damaged = {
+      0: { _id: 'trait', type: 'Trait', value: {} },
+      1: { _id: 'grant1', type: 'ItemChoice', value: { added: {} } },
+      grant1: { _id: 'grant1', type: 'ItemChoice', value: { added: { 0: { old: 'Compendium.old' } } } }
+    };
+    expect(Array.isArray(advancementArrayFromSource(damaged))).toBe(true);
+
+    const item = {
+      name: 'Sorcerer',
+      _source: { system: { advancement: damaged } },
+      update: vi.fn(async () => {})
+    };
+    await writeSpellItemChoiceAdvancementValue(item, 'grant1', 0, { spellB: 'Compendium.dnd5e.spells.Item.b' });
+
+    const written = item.update.mock.calls[0][0]['system.advancement'];
+    expect(Array.isArray(written)).toBe(true);
+    expect(written).toHaveLength(2);
+    expect(written[1].value.added[0]).toEqual({ spellB: 'Compendium.dnd5e.spells.Item.b' });
+  });
+
+  it('keeps dotted updates for advancement data keyed by id', async () => {
+    const item = {
+      _source: {
+        system: {
+          advancement: {
+            grant1: { _id: 'grant1', type: 'ItemChoice', value: {} }
+          }
+        }
+      },
+      update: vi.fn(async () => {})
+    };
+
+    await writeSpellItemChoiceAdvancementValue(item, 'grant1', 1, { spellC: 'Compendium.dnd5e.spells.Item.c' });
+    expect(item.update).toHaveBeenCalledWith({
+      'system.advancement.grant1.value.added.1': { spellC: 'Compendium.dnd5e.spells.Item.c' }
+    });
   });
 
   it('returns empty when enableSpellSelection is off', async () => {
