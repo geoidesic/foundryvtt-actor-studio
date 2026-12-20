@@ -2,7 +2,7 @@
     "description": "Easily create Heroes, Villains and everything in between.",
     "license": "MIT",
     "private": false,
-    "version": "2.14.0",
+    "version": "2.14.1",
     "type": "module",
     "debug": false,
     "engines": {
