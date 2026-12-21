@@ -1,6 +1,11 @@
 <script>
   import { localize as t } from "~/src/helpers/Utility";
   import SpellCounterGrid from "~/src/components/atoms/dnd5e/SpellCounterGrid.svelte";
+  import {
+    pendingSpellItemChoiceGrants,
+    spellItemChoiceGrantSelections,
+    removeSpellFromItemChoiceGrant
+  } from '~/src/stores/spellItemChoiceGrants';
 
   export let scrolled = false;
   export let cantripCountAtLimit = false;
@@ -17,6 +22,17 @@
   export let getEnrichedName = () => Promise.resolve('');
   export let getSpellLevelDisplay = () => '';
   export let getSchoolName = () => '';
+
+  $: grantSelectedRows = (() => {
+    const rows = [];
+    const selections = $spellItemChoiceGrantSelections;
+    for (const grant of $pendingSpellItemChoiceGrants || []) {
+      for (const spell of selections.get(grant.key) || []) {
+        rows.push({ grant, spell });
+      }
+    }
+    return rows;
+  })();
 </script>
 
 <template lang="pug">
@@ -36,10 +52,21 @@
 
   h3 {t('Spells.SelectedSpells')}
   .selected-spells
-    +if("selectedSpellsList.length === 0")
+    +if("selectedSpellsList.length === 0 && grantSelectedRows.length === 0")
       .empty-selection
         p {t('Spells.NoSpellsSelected')}
       +else()
+        +each("grantSelectedRows as row (row.grant.key + ':' + (row.spell.uuid || row.spell.id || row.spell.name))")
+          .selected-spell
+            .spell-col1
+              img.spell-icon(alt="{row.spell.name}" src="{row.spell.img}")
+            .spell-col2.left
+              .spell-name {row.spell.name}
+              .spell-subdetails
+                span.spell-level {row.grant.itemName}: {row.grant.title}
+            .spell-col3
+              button.remove-btn(on:click!="{ () => removeSpellFromItemChoiceGrant(row.grant.key, row.spell) }" disabled="{isDisabled}")
+                i.fas.fa-trash
         +each("selectedSpellsList as selectedSpell")
           .selected-spell
             .spell-col1

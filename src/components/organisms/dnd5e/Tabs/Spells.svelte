@@ -457,6 +457,10 @@
     if (grant.levelRange) {
       if (level < grant.levelRange.min || level > grant.levelRange.max) return false;
     }
+    if (grant.poolUuids?.length) {
+      const ids = [spell.uuid, spell.flags?.dnd5e?.sourceId, spell.flags?.core?.sourceId].filter(Boolean);
+      if (!ids.some((id) => grant.poolUuids.includes(id))) return false;
+    }
     return true;
   }
 
@@ -830,13 +834,14 @@ spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
           cantripCountAtLimit="{cantripCountAtLimit}"
           spellCountAtLimit="{spellCountAtLimit}"
         )
-    SpellItemChoiceGrantsPanel(
-      availableSpells="{hasClassSpellPicks ? grantAvailableSpells : $availableSpells}"
-      isDisabled="{isDisabled}"
-      loading="{loading}"
-      fillLayout="{!hasClassSpellPicks}"
-      filterSpellForGrant="{filterSpellForGrant}"
-    )
+    +if("!hasClassSpellPicks")
+      SpellItemChoiceGrantsPanel(
+        availableSpells="{$availableSpells}"
+        isDisabled="{isDisabled}"
+        loading="{loading}"
+        fillLayout="{true}"
+        filterSpellForGrant="{filterSpellForGrant}"
+      )
     .spells-tab
       +if("!loading && !hasClassSpellPicks && !($pendingSpellItemChoiceGrants?.length)")
         .info-message
@@ -882,6 +887,8 @@ spells-tab-container.spells-tab-container(clas:readonlys="{isDisabled}")
           getSchoolName="{getSchoolName}"
           getCastingTimeDisplay="{getCastingTimeDisplay}"
           getComponentsDisplay="{getComponentsDisplay}"
+          grantAvailableSpells="{grantAvailableSpells}"
+          filterSpellForGrant="{filterSpellForGrant}"
         )
 </template>
 

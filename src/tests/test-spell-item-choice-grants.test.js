@@ -3,12 +3,20 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.unmock('svelte/store');
+
 vi.mock('~/src/helpers/Utility', () => ({
   safeGetSetting: vi.fn((moduleId, key, fallback) => {
     if (key === 'enableSpellSelection') return true;
     return fallback;
   })
 }));
+
+import {
+  classUuidForLevelUp,
+  isLevelUp,
+  newLevelValueForExistingClass
+} from '~/src/stores/storeDefinitions';
 
 import {
   collectPendingSpellItemChoiceGrants,
@@ -23,6 +31,80 @@ import {
 describe('spellItemChoiceGrants', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isLevelUp.set(false);
+    newLevelValueForExistingClass.set(false);
+    classUuidForLevelUp.set(null);
+  });
+
+  function wizardWithLevelChoice(classLevel, choiceLevel = 3) {
+    return {
+      name: 'Wizard',
+      system: { details: { level: classLevel } },
+      items: [{
+        id: 'wizard',
+        name: 'Wizard',
+        type: 'class',
+        system: {
+          levels: classLevel,
+          identifier: 'wizard',
+          advancement: [{
+            _id: 'phMPazWUa6V23E8z',
+            type: 'ItemChoice',
+            title: '',
+            configuration: {
+              type: 'spell',
+              choices: { [choiceLevel]: { count: 2, replacement: true } },
+              spell: { ability: ['int'] }
+            },
+            value: { added: {} }
+          }]
+        }
+      }]
+    };
+  }
+
+  it('does not offer a class spell choice that belongs to a later class level', () => {
+    expect(collectPendingSpellItemChoiceGrants(wizardWithLevelChoice(1))).toEqual([]);
+  });
+
+  it('offers a class spell choice once the class has reached that level', () => {
+    const grants = collectPendingSpellItemChoiceGrants(wizardWithLevelChoice(3));
+    expect(grants).toHaveLength(1);
+    expect(grants[0].remaining).toBe(2);
+    expect(grants[0].levelKey).toBe('3');
+  });
+
+  it('offers a later class spell choice while leveling up to that level', () => {
+    isLevelUp.set(true);
+    newLevelValueForExistingClass.set(3);
+    const grants = collectPendingSpellItemChoiceGrants(wizardWithLevelChoice(2));
+    expect(grants).toHaveLength(1);
+    expect(grants[0].levelKey).toBe('3');
+  });
+
+  it('keeps level 0 feature spell choices during character creation', () => {
+    const actor = {
+      system: { details: { level: 0 } },
+      items: [{
+        id: 'race',
+        name: 'Dragonborn - Chromatic',
+        type: 'race',
+        system: {
+          advancement: [{
+            _id: 'ancestral',
+            type: 'ItemChoice',
+            title: 'Ancestral Spells',
+            configuration: {
+              type: 'spell',
+              choices: { 0: { count: 1 } },
+              spell: { ability: ['cha'] }
+            },
+            value: { added: {} }
+          }]
+        }
+      }]
+    };
+    expect(collectPendingSpellItemChoiceGrants(actor)).toHaveLength(1);
   });
 
   it('reads advancement from array, object map, and byId', () => {

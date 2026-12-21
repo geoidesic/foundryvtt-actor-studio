@@ -2,7 +2,13 @@
  * Pending spell ItemChoice grants on actor items (#176).
  * Reuses #306 detection; no description-prose parsing.
  */
+import { get } from 'svelte/store';
 import { isSpellItemChoiceAdvancement, isSpellSelectionDelegationEnabled } from '~/src/helpers/advancementSpellDelegation';
+import {
+  classUuidForLevelUp,
+  isLevelUp,
+  newLevelValueForExistingClass
+} from '~/src/stores/storeDefinitions';
 
 /**
  * Normalize system.advancement whether stored as array, Map-like, or id→data object.
@@ -151,6 +157,73 @@ function getActorItems(actor) {
   return [];
 }
 
+function numericLevel(value) {
+  const level = Number(value);
+  return Number.isFinite(level) && level > 0 ? level : 0;
+}
+
+function classItems(items) {
+  return items.filter((item) => item?.type === 'class');
+}
+
+function isLevelUpTargetClass(item) {
+  if (!get(isLevelUp)) return false;
+  const target = get(classUuidForLevelUp);
+  if (!target) return false;
+  const candidates = [
+    item?.uuid,
+    item?.id,
+    item?._id,
+    item?.flags?.core?.sourceId,
+    item?._stats?.compendiumSource,
+    item?.system?.identifier
+  ].filter(Boolean).map(String);
+  return candidates.includes(String(target));
+}
+
+/**
+ * Level reached by the item that owns an advancement.
+ * Class and subclass advancements are keyed by class level.
+ * Race, background, and feat advancements are keyed by character level.
+ * Level 0 means the choice is available as soon as the item is gained.
+ */
+function reachedLevelForItem(item, actor, items) {
+  const classes = classItems(items);
+  const characterLevel = Math.max(
+    1,
+    numericLevel(actor?.system?.details?.level),
+    classes.reduce((sum, cls) => sum + numericLevel(cls.system?.levels), 0)
+  );
+
+  const levelUpTarget = get(isLevelUp) ? numericLevel(get(newLevelValueForExistingClass)) : 0;
+
+  if (item?.type === 'class') {
+    let level = Math.max(1, numericLevel(item.system?.levels));
+    const matchesTarget = isLevelUpTargetClass(item) || (levelUpTarget && classes.length === 1);
+    if (matchesTarget && levelUpTarget) level = Math.max(level, levelUpTarget);
+    return level;
+  }
+
+  if (item?.type === 'subclass') {
+    const identifier = item.system?.classIdentifier;
+    const parent = classes.find((cls) => identifier && cls.system?.identifier === identifier) || (classes.length === 1 ? classes[0] : null);
+    if (parent) return reachedLevelForItem(parent, actor, items);
+  }
+
+  if (levelUpTarget) {
+    const currentClasses = classes.reduce((sum, cls) => sum + numericLevel(cls.system?.levels), 0);
+    const targetClass = classes.find((cls) => isLevelUpTargetClass(cls));
+    if (targetClass) {
+      const withoutTarget = currentClasses - numericLevel(targetClass.system?.levels);
+      return Math.max(characterLevel, withoutTarget + levelUpTarget);
+    }
+    if (classes.length === 1) return Math.max(characterLevel, levelUpTarget);
+    return Math.max(characterLevel, currentClasses + 1);
+  }
+
+  return characterLevel;
+}
+
 /**
  * Collect unfilled spell ItemChoice grants from an actor's embedded items.
  * Only when enableSpellSelection is on (delegated to Spells tab).
@@ -188,7 +261,13 @@ export function collectPendingSpellItemChoiceGrants(actor) {
       const levelKeys = Object.keys(choices);
       if (!levelKeys.length) continue;
 
+      const reachedLevel = reachedLevelForItem(item, actor, items);
+
       for (const levelKey of levelKeys) {
+        const choiceLevel = parseInt(levelKey, 10);
+        // A choice configured for a later level is not due yet.
+        if (!Number.isNaN(choiceLevel) && choiceLevel > reachedLevel) continue;
+
         let max = getChoiceCount(choices, levelKey);
         let current = Object.keys(getAddedForLevel(advancement, levelKey)).length;
 

@@ -1,5 +1,10 @@
 <script>
   import { localize as t } from "~/src/helpers/Utility";
+  import {
+    pendingSpellItemChoiceGrants,
+    spellItemChoiceGrantSelections,
+    addSpellToItemChoiceGrant
+  } from '~/src/stores/spellItemChoiceGrants';
 
   export let className = '';
   export let loading = false;
@@ -23,6 +28,36 @@
   export let getSchoolName = () => '';
   export let getCastingTimeDisplay = () => '';
   export let getComponentsDisplay = () => '';
+  export let grantAvailableSpells = [];
+  export let filterSpellForGrant = (_spell, _grant) => true;
+
+  let expandedGrants = {};
+
+  function spellIdentity(spell) {
+    return spell?.uuid || spell?.flags?.dnd5e?.sourceId || spell?.id || '';
+  }
+
+  function toggleGrant(grant) {
+    expandedGrants = { ...expandedGrants, [grant.key]: !expandedGrants[grant.key] };
+  }
+
+  $: grantGroups = ($pendingSpellItemChoiceGrants || []).map((grant) => {
+    const keyword = String(keywordFilter || '').trim().toLowerCase();
+    const selected = $spellItemChoiceGrantSelections.get(grant.key) || [];
+    const selectedIds = new Set(selected.map(spellIdentity));
+    const spells = (grantAvailableSpells || []).filter((spell) => {
+      if (!filterSpellForGrant(spell, grant)) return false;
+      if (selectedIds.has(spellIdentity(spell))) return false;
+      if (!keyword) return true;
+      return String(spell?.name || '').toLowerCase().includes(keyword);
+    });
+    return {
+      grant,
+      spells,
+      count: selected.length,
+      complete: selected.length >= (grant.remaining || 0)
+    };
+  });
 
   function shouldDisableButton(spell) {
     if (isDisabled) return true;
@@ -40,17 +75,63 @@
     input(type="hidden" value="{keywordFilter}")
 
   h3 {t('Spells.AvailableSpells')} | {className}
-  +if("shouldHideAvailableSpellsPanel")
+  +if("shouldHideAvailableSpellsPanel && grantGroups.length === 0")
     .empty-state
       p All available spells selected.
     +else()
-      +if("!shouldHideSpellSearch && !loading && (spellLevels.length > 0 || keywordFilter)")
+      +if("(!shouldHideSpellSearch || grantGroups.length > 0) && !loading && (spellLevels.length > 0 || keywordFilter || grantGroups.length > 0)")
         .filter-container.mb-sm
           input.keyword-filter(type="text" value="{keywordFilter}" on:input!="{onKeywordFilter}" placeholder="{t('Spells.FilterPlaceholder')}" disabled="{isDisabled}")
       +if("loading")
         .loading {t('Spells.Loading')}
         +else()
-          +if("filteredSpells.length === 0")
+          +each("grantGroups as group (group.grant.key)")
+            .spell-level-group.grant-level-group
+              // svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions
+              h4.left.mt-sm.flexrow.spell-level-header.pointer(on:click!="{ () => toggleGrant(group.grant) }")
+                .flex0.mr-xs
+                  +if("expandedGrants[group.grant.key]")
+                    span [-]
+                    +else()
+                      span [+]
+                .flex1 {#if group.grant.itemName && group.grant.itemName !== group.grant.title}{group.grant.itemName}: {/if}{group.grant.title} ({group.count}/{group.grant.remaining})
+              +if("expandedGrants[group.grant.key]")
+                +if("group.complete")
+                  p.left.mt-sm.flexrow.positive
+                    i.fa.fa-check
+                    | {t('Spells.GrantSelectionComplete')}
+                  +elseif("group.spells.length === 0")
+                    .empty-state
+                      p {keywordFilter ? t('Spells.NoMatchingSpells') : t('Spells.NoSpells')}
+                  +else()
+                    ul.blank.spell-rows
+                      +each("group.spells as spell (spell.uuid || spell._id)")
+                        li.flexrow.spell-row.justify-flexrow-vertical
+                          .flex0.spell-details
+                            img.spell-icon.cover(src="{spell.img}" alt="{spell.name}")
+                          .flex1.spell-info
+                            .flexrow
+                              .flex1.left.spell-name.gold
+                                +await("getEnrichedName(spell)")
+                                  span {spell.name}
+                                  +then("Html")
+                                    span {@html Html}
+                                  +catch("error")
+                                    span {spell.name}
+                            .spell-meta.mt-xs
+                              .flexrow
+                                +if("getSchoolName(spell, true)")
+                                  div.label {t('Spells.School')}:
+                                  .badge {getSchoolName(spell, true)}
+                                div.label {t('Spells.Activation')}:
+                                .badge {getCastingTimeDisplay(spell)}
+                                +if("getComponentsDisplay(spell)")
+                                  div.label {t('Spells.Components')}:
+                                  .badge {getComponentsDisplay(spell)}
+                          .spell-actions.mx-sm
+                            button.add-btn(on:click|preventDefault!="{ () => addSpellToItemChoiceGrant(group.grant.key, spell, group.grant.remaining) }" disabled="{isDisabled || group.complete}")
+                              i.fas.fa-plus
+          +if("filteredSpells.length === 0 && grantGroups.length === 0")
             .empty-state
               +if("hasAllSpellsAccess && spellCountAtLimitForNotice")
                 p All available spells are already selected.
