@@ -15,12 +15,15 @@ Without **Create New Actors**, players cannot start character creation in Actor 
 
 Granting this to Trusted Player rather than the default Player role is a common table choice.
 
+Players do not need **Modify Configuration Settings**. Level-up progress is kept in client state so players can level without that permission.
+
 ## Actor Studio access control
 
 In **Module Settings → Actor Studio → Access Control**:
 
 - **Disable other Create Actor button:** hides the standard Foundry create path for players so Actor Studio is the only option.
 - **Non-GMs can only create PCs:** players can create Player Characters only.
+- **Allow custom background creation:** 2024 players can create a custom background. A GM must be connected so the world Item can be created.
 
 ## How Players Access Actor Studio
 
@@ -28,5 +31,6 @@ After permissions are granted, players can start Actor Studio from:
 
 1. **Actors Directory:** Create Actor, then the Actor Studio option.
 2. **Sidebar button:** shown when **Show button in sidebar** is enabled (UI & Window). A refresh is required after changing that setting.
+3. **Macros:** see [Macros and hooks](macros.md).
 
-Players can also reopen an unfinished character with **Continue in Actor Studio**.
+Players can also reopen an unfinished character with **Continue in Actor Studio**. Opening an unfinished sheet asks whether to continue in Actor Studio or open the sheet.

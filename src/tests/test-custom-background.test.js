@@ -3,11 +3,17 @@ import fs from 'fs';
 import path from 'path';
 import {
   buildCustomBackgroundItemData,
+  getOriginFeatOptions,
   lockedAbilitiesForSelection,
   slugifyBackgroundIdentifier,
   toolGrantKey,
   validateCustomBackground,
 } from '~/src/helpers/customBackground.js';
+
+const packState = {
+  packs: [],
+  items: [],
+};
 
 vi.mock('~/src/helpers/Utility.js', async (importOriginal) => {
   const actual = await importOriginal();
@@ -16,8 +22,8 @@ vi.mock('~/src/helpers/Utility.js', async (importOriginal) => {
     localize: (key) => key,
     getDndRulesVersion: () => '2024',
     safeGetSetting: (_module, _key, defaultValue) => defaultValue,
-    getPacksFromSettings: () => [],
-    extractItemsFromPacksAsync: async () => [],
+    getPacksFromSettings: () => packState.packs,
+    extractItemsFromPacksAsync: async () => packState.items,
   };
 });
 
@@ -113,6 +119,29 @@ describe('custom background item data', () => {
   it('slugifies names and computes locked abilities', () => {
     expect(slugifyBackgroundIdentifier('  Night Watch!! ')).toBe('night-watch');
     expect(lockedAbilitiesForSelection(['int', 'wis', 'cha'])).toEqual(['str', 'dex', 'con']);
+  });
+});
+
+describe('origin feat options', () => {
+  beforeEach(() => {
+    packState.packs = [];
+    packState.items = [];
+    globalThis.game = { items: { filter: () => [] } };
+  });
+
+  it('dedupes origin feats that appear in more than one configured pack', async () => {
+    packState.packs = [{ id: 'pack-a' }, { id: 'pack-b' }];
+    packState.items = [
+      { name: 'Alert', type: 'feat', uuid: 'Compendium.pack-a.Item.alert', img: 'a.webp', system: { type: { subtype: 'origin' } } },
+      { name: 'Alert', type: 'feat', uuid: 'Compendium.pack-b.Item.alert', img: 'b.webp', system: { type: { subtype: 'origin' } } },
+      { name: 'Lucky', type: 'feat', uuid: 'Compendium.pack-b.Item.lucky', img: 'c.webp', system: { type: { subtype: 'origin' } } },
+      { name: 'Grappler', type: 'feat', uuid: 'Compendium.pack-b.Item.grappler', img: 'd.webp', system: { type: { subtype: 'general' } } },
+    ];
+
+    await expect(getOriginFeatOptions()).resolves.toEqual([
+      { label: 'Alert', value: 'Compendium.pack-a.Item.alert', img: 'a.webp' },
+      { label: 'Lucky', value: 'Compendium.pack-b.Item.lucky', img: 'c.webp' },
+    ]);
   });
 });
 

@@ -23,6 +23,7 @@ This tab is where you choose your character's starting Class and, if applicable 
 -   **Selection:** If your chosen class selects its subclass at level 1, a list of available subclasses will appear after you select the class.
     -   Browse and preview subclass features similarly to how you previewed class features.
     -   Click to select your desired subclass.
+    -   After creation, the matching subclass advancement prompt notes that the choice was made on this tab.
 -   **Later Subclasses:** If your subclass is chosen at a later level (e.g., level 3), you won't select it during initial character creation at level 1. However, the Advancements tab might still allow you to *preview* subclass features for future levels. Subclass selection itself will happen during the level-up process.
 -   **dnd5e System Version:** Actor Studio supports subclass selection and advancement integration for both dnd5e system v3.x (backporting some functionality) and v4.x.
 

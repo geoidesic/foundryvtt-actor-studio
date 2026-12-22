@@ -5,8 +5,10 @@ This guide is for Gamemasters setting up and managing Actor Studio.
 ## Sections
 
 - **[Installation](installation.md):** Install and enable the module.
-- **[Configuration](configuration.md):** Compendium sources, ability scores, equipment, spells, progression, and UI.
+- **[Configuration](configuration.md):** Compendium sources, ability scores, equipment, spells, progression, UI, diagnostics.
 - **[Player Permissions](player_permissions.md):** Foundry permissions and Actor Studio access-control settings.
+- **[Custom content](custom-content.md):** Homebrew spell lists, Spells Known, subclass level, custom backgrounds.
+- **[Macros and hooks](macros.md):** Open Actor Studio from macros and react when creation finishes.
 
 ## Related
 

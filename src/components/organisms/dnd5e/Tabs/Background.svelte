@@ -170,7 +170,7 @@ StandardTabLayout(title="{tabTitle}" showTitle="{true}" tabName="background" sin
         IconSelect.icon-select({options} {active} {placeHolder} groupBy="{['sourceBook','packLabel']}" handler="{selectBackgroundHandler}" id="background-select" bind:value disabled="{isDisabled}")
     +if("canCreateCustomBackground && !customFormOpen")
       .flexrow.mt-xs
-        button(type="button" on:click!="{openCustomBackgroundForm}") {t('Tabs.Background.Custom.Open')}
+        button.gold-button(type="button" on:click!="{openCustomBackgroundForm}") {t('Tabs.Background.Custom.Open')}
     +if("canCreateCustomBackground && customFormOpen")
       CustomBackgroundForm(disabled="{isDisabled}" onCreated="{handleCustomBackgroundCreated}" onCancel="{closeCustomBackgroundForm}")
     +if("canRenderTwoPanels")
@@ -187,8 +187,15 @@ StandardTabLayout(title="{tabTitle}" showTitle="{true}" tabName="background" sin
 </template>
 
 <style lang="sass">
+  @import "../../../../../styles/Mixins.sass"
+
   :global(.icon-select)
     position: relative
+
+  .gold-button
+    @include gold-button(pointer)
+    width: 100%
+    padding: 0.4rem 0.75rem
 
   .description-fill
     overflow-y: auto

@@ -15,7 +15,7 @@ These are scheduled for work imminently: [Upcoming](https://github.com/geoidesic
 
 For detailed setup and usage instructions, please refer to the full documentation:
 
-*   **[GM Guide](./docs/gm/README.md):** Installation, configuration, and permissions.
+*   **[GM Guide](./docs/gm/README.md):** Installation, configuration, permissions, custom content, and macros.
 *   **[Player Guide](./docs/player/README.md):** Character creation and leveling up.
 *   **[TCR / Cracked Realms](./docs/tcr/README.md):** Compatibility notes for The Cracked Realms stack.
 *   **[Full documentation index](./docs/README.md):** Architecture, testing, and release notes.

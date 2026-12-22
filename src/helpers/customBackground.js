@@ -284,11 +284,15 @@ export async function getOriginFeatOptions() {
     }
   }
 
-  const seen = new Set();
+  const seenUuid = new Set();
+  const seenLabel = new Set();
   return options
     .filter((option) => {
-      if (!option.value || seen.has(option.value)) return false;
-      seen.add(option.value);
+      if (!option.value || seenUuid.has(option.value)) return false;
+      const labelKey = String(option.label || '').trim().toLowerCase();
+      if (!labelKey || seenLabel.has(labelKey)) return false;
+      seenUuid.add(option.value);
+      seenLabel.add(labelKey);
       return true;
     })
     .sort((a, b) => a.label.localeCompare(b.label));

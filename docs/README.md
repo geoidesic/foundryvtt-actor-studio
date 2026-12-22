@@ -4,7 +4,7 @@ Actor Studio is a Foundry VTT module for creating and leveling dnd5e characters.
 
 ## Guides
 
-* **[GM Guide](./gm/README.md):** Installation, configuration, permissions, and world settings.
+* **[GM Guide](./gm/README.md):** Installation, configuration, permissions, custom content, macros, and world settings.
 * **[Player Guide](./player/README.md):** Character creation, equipment, spells, and leveling up.
 * **[TCR / Cracked Realms](./tcr/README.md):** Compatibility contracts for The Cracked Realms stack.
 

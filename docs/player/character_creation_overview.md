@@ -12,7 +12,11 @@ Your GM must grant **Create New Actors**. Then:
 
 Your GM may also enable an Actor Studio button in the sidebar.
 
-If a character was left unfinished, open it and choose **Continue in Actor Studio**.
+## Unfinished characters
+
+If creation stopped early, open the character sheet. Actor Studio asks whether to **Continue in Actor Studio** or **Open Sheet**. The sheet also has a **Continue in Actor Studio** button while the character is unfinished ([#130](https://github.com/geoidesic/foundryvtt-actor-studio/issues/130)).
+
+Finished characters from older Actor Studio versions that already have race, background, and class are treated as complete and can level up ([#324](https://github.com/geoidesic/foundryvtt-actor-studio/issues/324)).
 
 ## Core tabs
 
@@ -31,11 +35,10 @@ The **Advancements** tab previews features from your current selections.
 
 1. Click **Create Character**.
 2. Actor Studio creates the actor.
-3. If Biography is enabled, complete that tab.
-4. Complete dnd5e Advancement prompts (skills, languages, tools, and similar choices).
-5. If enabled, complete **Starting Equipment**.
-6. If enabled and you have starting gold, use the **Shop**.
-7. If enabled and you are a spellcaster, select **Spells**.
+3. Complete dnd5e Advancement prompts (skills, languages, tools, and similar choices).
+4. If enabled, complete **Starting Equipment**.
+5. If enabled and you have starting gold, use the **Shop**.
+6. If enabled, select **Spells**. Spellcasters pick class spells. Feats such as Magic Initiate can also open this tab.
 
 When the workflow finishes, Actor Studio closes and the character sheet opens.
 
