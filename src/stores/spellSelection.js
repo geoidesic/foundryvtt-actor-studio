@@ -1743,8 +1743,10 @@ export async function finalizeSpellSelection(actor) {
 
         const spellLevel = Number(spellObject.system.level || 0);
         if (sourceClassProgression === 'pact' && spellLevel > 0) {
+          // dnd5e 3.x reads preparation.mode; dnd5e 4+/5.x lists Pact Magic from system.method.
           spellObject.system.preparation = spellObject.system.preparation || {};
           spellObject.system.preparation.mode = 'pact';
+          spellObject.system.method = 'pact';
         }
       }
 
