@@ -740,7 +740,7 @@ describe('Feat Selector Integration', () => {
       expect(flow.advancement.apply).toHaveBeenCalledWith(flow.level, {
         retainedItems: flow.retainedData.retainedItems,
         type: 'feat',
-        uuid: selectedFeat.uuid
+        featUuid: selectedFeat.uuid
       });
       expect(flow.render).toHaveBeenCalledTimes(1);
       expect(mockAdvancementManager.render).not.toHaveBeenCalled();

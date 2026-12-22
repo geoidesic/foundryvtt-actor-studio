@@ -1481,10 +1481,11 @@ export const handleFeatSelection = async (selectedFeat, currentProcess) => {
     // Mirror the native dnd5e flow behavior so V14 updates the visible selection correctly.
     if (typeof flow.advancement?.apply === 'function') {
       if (flow.advancement?.type === 'AbilityScoreImprovement') {
+        // dnd5e 5.x AbilityScoreImprovementAdvancement.apply reads featUuid.
         await flow.advancement.apply(flow.level, {
           retainedItems: flow.retainedData?.retainedItems,
           type: 'feat',
-          uuid: selectedFeat.uuid
+          featUuid: selectedFeat.uuid
         });
         window.GAS.log.d('[handleFeatSelection] Applied feat via advancement.apply() for ASI advancement');
       } else {
