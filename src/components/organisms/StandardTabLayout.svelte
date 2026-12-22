@@ -196,9 +196,9 @@ div.content(class="{contentClass} {singlePanel ? 'single-panel' : ''}")
 
   .col-a
     min-width: 0
-    flex: 0 0 30%
-    width: 30%
-    max-width: 30%
+    flex: 0 0 40%
+    width: 40%
+    max-width: 40%
 
   &.single-panel
     .col-a

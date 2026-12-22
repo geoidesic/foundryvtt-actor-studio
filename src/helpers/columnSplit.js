@@ -1,5 +1,5 @@
 /** Default left-column cap as a fraction of the Actor Studio layout width. */
-export const DEFAULT_LEFT_RATIO = 0.3;
+export const DEFAULT_LEFT_RATIO = 0.4;
 
 /** Smallest usable two-column left panel. */
 export const MIN_LEFT_PX = 220;
@@ -26,7 +26,7 @@ export function twoColumnFits(containerWidth) {
 }
 
 /**
- * Default left width: 30% of the layout, never below the two-column minimum
+ * Default left width: 40% of the layout, never below the two-column minimum
  * when that split still fits.
  * @param {number} containerWidth
  * @returns {number}

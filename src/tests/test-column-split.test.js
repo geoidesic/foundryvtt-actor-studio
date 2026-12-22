@@ -22,13 +22,13 @@ describe('columnSplit (#132)', () => {
     expect(twoColumnFits(minFit - 1)).toBe(false);
   });
 
-  it('caps the default left width at 30% of the layout', () => {
+  it('caps the default left width at 40% of the layout', () => {
     expect(defaultLeftWidth(1000)).toBe(Math.round(1000 * DEFAULT_LEFT_RATIO));
-    expect(defaultLeftWidth(1000)).toBeLessThan(400);
+    expect(defaultLeftWidth(1000)).toBe(400);
   });
 
-  it('keeps the two-column minimum when 30% would undershoot it', () => {
-    expect(defaultLeftWidth(720)).toBe(MIN_LEFT_PX);
+  it('keeps the two-column minimum when 40% would undershoot it', () => {
+    expect(defaultLeftWidth(500)).toBe(MIN_LEFT_PX);
   });
 
   it('snaps to the default width inside the deadzone', () => {
