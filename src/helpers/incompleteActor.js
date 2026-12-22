@@ -123,9 +123,13 @@ export function isIncompleteActorStudioCharacter(actor) {
   const completeFlag = getActorStudioFlag(actor, AS_COMPLETE_FLAG);
   if (completeFlag === true) return false;
   if (completeFlag === false) return true;
+
+  // Versions before asComplete still wrote droppedItems on finished characters.
+  // Origin items mean that legacy character is playable and can level up.
+  if (actorHasOriginItems(actor)) return false;
   if (hasActorStudioCreationMarkers(actor)) return true;
 
-  return !actorHasOriginItems(actor);
+  return true;
 }
 
 /**
@@ -169,6 +173,7 @@ export function isPostCreateIncomplete(actor) {
   const completeFlag = getActorStudioFlag(actor, AS_COMPLETE_FLAG);
   if (completeFlag === true) return false;
   if (completeFlag === false) return true;
+  if (actorHasOriginItems(actor)) return false;
   return hasActorStudioCreationMarkers(actor);
 }
 

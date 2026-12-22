@@ -75,7 +75,7 @@ describe('incomplete Actor Studio character detection (#130)', () => {
     expect(helpers.isIncompleteActorStudioCharacter(actor)).toBe(true);
   });
 
-  it('treats leftover Actor Studio creation flags as incomplete when asComplete is missing', () => {
+  it('treats a finished legacy character with origin items and dropped-item flags as complete', () => {
     const actor = makeActor({
       items: [
         { type: 'race', name: 'Human' },
@@ -86,6 +86,21 @@ describe('incomplete Actor Studio character detection (#130)', () => {
         'foundryvtt-actor-studio': {
           droppedItems: {
             background: [{ name: 'Criminal', uuid: 'Compendium.dnd5e.backgrounds.Item.criminal' }],
+          },
+        },
+      },
+    });
+    expect(helpers.isIncompleteActorStudioCharacter(actor)).toBe(false);
+    expect(helpers.isPostCreateIncomplete(actor)).toBe(false);
+  });
+
+  it('treats leftover creation flags as incomplete when origin items are still missing', () => {
+    const actor = makeActor({
+      items: [{ type: 'race', name: 'Human' }],
+      flags: {
+        'foundryvtt-actor-studio': {
+          droppedItems: {
+            race: [{ name: 'Human', uuid: 'Compendium.dnd5e.races.Item.human' }],
           },
         },
       },
