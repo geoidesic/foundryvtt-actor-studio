@@ -1,37 +1,25 @@
-# Data Flow in the FoundryVTT Actor Studio Module
+# Data Flow
 
-This document outlines the data flow within the FoundryVTT module for creating dnd5e Actors. Understanding the data flow is crucial for comprehending how data is processed and transferred between different components of the module.
+## Character creation
 
-## Overview of Data Flow
+1. **Sources.** `compendiumSources` selects packs. Helpers in `src/helpers/Utility.js` index those packs. Donation Tracker may filter pack entries for non-GM users.
+2. **Selections.** Core tabs write ability scores, race/species, background, class, and subclass into Svelte stores.
+3. **Create.** Footer **Create Character** calls `createActorInGameAndEmbedItems()` in `src/lib/workflow.js`. `WorkflowStateMachine` moves to `creating_character`, then `Actor.create`.
+4. **Biography.** If `EnableBiographyTab` is on, the Biography tab runs before advancements.
+5. **Advancements.** Selected items enter `dropItemRegistry`. `AdvancementManager` drops them onto the actor so dnd5e opens advancement dialogs. Capture moves those dialogs into the Advancements tab. See [Advancement capture](advancement_capture.md).
+6. **Equipment.** If `enableEquipmentSelection` is on and the class/background has gear or wealth, the Equipment tab runs. **Add Equipment** embeds chosen items.
+7. **Shop.** If `enableEquipmentPurchase` is on, the Shop tab spends starting gold through `src/stores/equipmentShop.js`. If the shop is off, gold is written to `system.currency`.
+8. **Spells.** If `enableSpellSelection` is on and the actor needs spells, `src/stores/spellSelection.js` loads and filters spells, then embeds the chosen set.
+9. **Complete.** Actor Studio closes and the actor sheet opens.
 
-The data flow in the Actor Studio module can be broken down into several key components:
+The mermaid diagram is in [character creation](../sequence_diagrams/character_creation.md). Equipment and gold branching is in [equipment and gold](../sequence_diagrams/equipment_and_gold.md).
 
-1. **User Input**: 
-   - Users interact with the module through a user interface where they can input their choices for Ability Scores, race, background, class, subclass, and starting equipment.
+## Level up
 
-2. **Data Processing**:
-   - Once the user makes selections, the module processes this data. This includes validating inputs, calculating derived values (e.g., ability modifiers), and preparing the data for actor creation.
+The sheet **Level Up** button opens Actor Studio in level-up mode. `LevelUpStateMachine` handles class choice, HP, advancements, and spells when those settings require them.
 
-3. **Actor Creation**:
-   - The processed data is then used to create a new Actor within FoundryVTT. This involves constructing the Actor object with all relevant attributes and properties based on user selections.
+## Spell filtering
 
-4. **Advancements Handling**:
-   - After the Actor is created, the module triggers advancements based on the selected class and subclass. This includes applying any level-up mechanics and updating the Actor's attributes accordingly.
-
-5. **Compendium Management**:
-   - The DM/GM can set which compendiums are available, influencing the data that can be accessed during actor creation. The module checks these settings to ensure only valid options are presented to the user.
-
-6. **Finalization**:
-   - Once all selections are made and advancements are applied, the module finalizes the Actor creation process. If enabled, the starting equipment tab is opened for the user to select their initial gear.
-
-## Data Flow Diagram
-
-A visual representation of the data flow can be helpful. Below is a simplified diagram:
-
-```
-User Input --> Data Processing --> Actor Creation --> Advancements Handling --> Finalization
-```
-
-## Conclusion
-
-Understanding the data flow within the Actor Studio module is essential for developers looking to modify or extend its functionality. This document serves as a reference for how data is managed throughout the actor creation process, ensuring a smooth user experience.
+- dnd5e 4+: class labels and spell-list journals (`src/helpers/spellListJournalFilter.js`).
+- dnd5e 3.x without TCR: journal/registry lists when present.
+- dnd5e 3.x with `tcr-main-module`: `flags["tcr-main-module"].spellClasses`. See [TCR spell class flags](../tcr/spell-class-flags.md).

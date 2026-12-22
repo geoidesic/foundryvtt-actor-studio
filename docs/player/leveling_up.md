@@ -26,7 +26,7 @@ Clicking the button initiates a guided process, often involving Advancements:
 3.  **Advancement Prompts:** Similar to character creation, the Advancement system will trigger prompts for any new features, choices, or improvements granted by the level you just gained in your chosen class. This could include:
     -   Ability Score Increases (ASIs) or Feats (at levels 4, 8, 12, etc.).
     -   New class or subclass features.
-    -   Increased spell slots or new spells known/prepared.
+    -   Increased spell slots or new spells known/prepared. If spell selection is enabled, Actor Studio may open the [Spells](spells.md) tab for newly gained spells.
     -   Skill or tool proficiency choices.
     -   Subclass selection (if you reach the level your class gains its subclass, e.g., level 3 for many classes).
 4.  **Complete Prompts:** Carefully read and complete all Advancement prompts presented.

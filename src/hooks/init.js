@@ -11,6 +11,7 @@ import WelcomeApplication from '~/src/app/WelcomeApplication.js';
 import CompendiumSourcesButton from '~/src/settings/CompendiumSourcesButton.js';
 import { getWorkflowFSM } from '~/src/helpers/WorkflowStateMachine.js';
 import { initItemContextOptions } from '~/src/hooks/itemContextOptions.js';
+import { registerCustomBackgroundSocket } from '~/src/helpers/customBackground.js';
 import packageJson from '../../package.json';
 import manifestJson from '../../module.json';
 
@@ -119,6 +120,8 @@ export const ready = async (app, html, data) => {
   if (safeGetSetting(MODULE_ID, 'forceDnd5eLevelUpAutomation', false)) {
     game.settings.set("dnd5e", "disableAdvancements", false);
   }
+
+  registerCustomBackgroundSocket();
 
   Hooks.call("gas.readyIsComplete");
 

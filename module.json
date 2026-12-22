@@ -9,6 +9,7 @@
     "esmodules": [
         "index.js"
     ],
+    "socket": true,
     "languages": [
         {
             "lang": "en",

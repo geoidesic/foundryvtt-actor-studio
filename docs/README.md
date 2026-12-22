@@ -1,12 +1,18 @@
 # Actor Studio Documentation
 
-Welcome to the documentation for Actor Studio, a Foundry VTT module designed for creating and leveling up dnd5e characters.
-
-This documentation provides guides for both Gamemasters (GMs) setting up the module and Players using it to build their adventurers.
+Actor Studio is a Foundry VTT module for creating and leveling dnd5e characters.
 
 ## Guides
 
-*   **[GM Guide](./gm/README.md):** For Gamemasters - Covers installation, configuration (including compendium setup), and managing player permissions.
-*   **[Player Guide](./player/README.md):** For Players - Explains how to use Actor Studio to create a new character step-by-step and how to level up an existing character.
+* **[GM Guide](./gm/README.md):** Installation, configuration, permissions, and world settings.
+* **[Player Guide](./player/README.md):** Character creation, equipment, spells, and leveling up.
+* **[TCR / Cracked Realms](./tcr/README.md):** Compatibility contracts for The Cracked Realms stack.
 
-Explore the guides to learn how to get the most out of Actor Studio!
+## Engineering
+
+* **[Architecture](./architecture/module_structure.md):** Module layout, data flow, aura branch, theming, advancement capture.
+* **[Sequence diagrams](./sequence_diagrams/character_creation.md):** Character creation and equipment/gold flows.
+* **[Testing](./testing/quench/automation-harness.md):** Quench automation harness.
+* **[Release script](./scripts/release.md):** `release.js` usage.
+* **[Investigations](./investigations/druid-spell-autoselect-debug.md):** Historical debug notes.
+* **[Plans](./plans/README.md):** Implementation plans kept for engineering follow-up.

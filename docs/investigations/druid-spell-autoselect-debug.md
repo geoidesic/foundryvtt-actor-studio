@@ -1,5 +1,7 @@
 # Druid Spell Auto-Selection Debug — Findings & Continuation
 
+Moved from `docs/druid-spell-autoselect-debug.md`. Historical investigation notes.
+
 **Date:** 2026-07-19
 **Status:** Investigation complete, NO production code changes made yet. Tests needed (TDD) to drive the fix.
 

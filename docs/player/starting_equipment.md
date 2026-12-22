@@ -1,26 +1,29 @@
 # Starting Equipment (Player)
 
-After completing the Advancement choices for your level 1 character, the final step is often determining your starting equipment and gold.
+After advancements, your GM may enable the Equipment tab so you can take class and background gear, starting gold, or both.
 
-## How it Works
+## Equipment tab
 
-The way starting equipment is handled can depend on your Class, Background, and potentially GM preferences or module settings. There are generally two approaches:
+If **Enable Equipment Selection** is on:
 
-1.  **Equipment Choices:**
-    -   Your Class typically offers choices between different sets of starting gear (e.g., "a martial weapon and a shield OR two martial weapons", "a scholar's pack OR an explorer's pack").
-    -   Your Background also grants a specific list of starting equipment and a small amount of gold.
-    -   **Prompts:** Actor Studio or the subsequent Advancement/character creation process may present you with prompts or options within the character sheet to select your equipment based on these choices. Look for buttons or sections related to "Starting Equipment".
+1. Review starting equipment groups from your class and background.
+2. Choose between listed options where the rules offer a choice (for example a pack or a weapon set).
+3. Choose starting wealth when the class or background offers gold instead of, or in addition to, gear.
+4. Click **Add Equipment**.
 
-2.  **Starting Gold:**
-    -   Some GMs prefer characters to start with a lump sum of gold (determined by class, often rolled) instead of the standard equipment packages. Players then purchase their gear manually from compendiums or item lists.
-    -   **Check with GM:** If you are meant to use starting gold instead of equipment packages, your GM will instruct you on how much gold you receive and how to purchase items. Actor Studio itself might have an option related to this, or it might be handled manually after creation.
+Selected items are added to the actor. Gold is recorded for the next step.
 
-## Completing the Process
+## Starting gold
 
--   If presented with equipment choices, make your selections carefully.
--   If using starting gold, note the amount and consult with your GM about purchasing procedures.
--   Your background equipment and gold are usually added automatically.
+- 2014 / dnd5e 3.x tables often roll class gold (GM formula, default `5d4 * 10` gp when the class has none).
+- 2024 rules use the gold amounts from your equipment and wealth choices.
 
-Once your equipment is selected or purchased, your character is fully equipped and ready for adventure!
+If the shop is disabled, remaining gold is added to the character sheet.
 
-*(Video/Screenshot Placeholder: Show an example equipment choice prompt or section)*
+## Next step
+
+- If the shop is enabled and you have gold, continue to the [Equipment Shop](equipment_shop.md).
+- If you are a spellcaster and spell selection is enabled, continue to [Spells](spells.md).
+- Otherwise character creation finishes.
+
+If the Equipment tab does not appear, your GM left equipment selection off. Add gear on the character sheet after creation.

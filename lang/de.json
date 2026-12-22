@@ -114,7 +114,32 @@
       },
       "Background": {
         "Title": "Hintergrund",
-        "Placeholder": "Hintergründe"
+        "Placeholder": "Hintergründe",
+        "Custom": {
+          "Open": "Eigenen Hintergrund erstellen",
+          "FormTitle": "Eigener Hintergrund",
+          "Name": "Name",
+          "Abilities": "Attribute (3 wählen)",
+          "Feat": "Ursprungstalent",
+          "FeatPlaceholder": "Ursprungstalent wählen",
+          "SkillA": "Fertigkeitsübung",
+          "SkillB": "Zweite Fertigkeitsübung",
+          "SkillPlaceholder": "Fertigkeit wählen",
+          "Tool": "Werkzeugübung",
+          "ToolPlaceholder": "Werkzeug wählen",
+          "GoldHint": "Dieser Hintergrund gewährt 50 GM. Startausrüstung kann danach vom Gold gekauft werden.",
+          "Create": "Hintergrund erstellen",
+          "Loading": "Optionen für eigene Hintergründe werden geladen…",
+          "LoadFailed": "Optionen für eigene Hintergründe konnten nicht geladen werden.",
+          "NoOriginFeats": "In den konfigurierten Talentquellen wurden keine Ursprungstalente gefunden.",
+          "NoTools": "Keine Werkzeugübungen verfügbar.",
+          "Invalid": "Fülle alle Felder aus, bevor der eigene Hintergrund erstellt wird.",
+          "Disabled": "Das Erstellen eigener Hintergründe ist deaktiviert.",
+          "NoGm": "Ein Spielleiter muss verbunden sein, um einen eigenen Hintergrund zu erstellen.",
+          "CreateFailed": "Der eigene Hintergrund konnte nicht erstellt werden.",
+          "WorldGroup": "Eigene Hintergründe",
+          "FolderName": "Actor Studio – Eigene Hintergründe"
+        }
       },
       "Equipment": {
         "Title": "Ausrüstung"
@@ -338,6 +363,10 @@
       "NonGmsCanOnlyCreatePCs": {
         "Name": "Nicht-Spielleiter können nur Spielercharaktere erstellen",
         "Hint": "Wenn aktiviert, können Nicht-Spielleiter nur Spielercharaktere und keine anderen Akteurstypen erstellen"
+      },
+      "AllowCustomBackgroundCreation": {
+        "Name": "Eigene Hintergründe erlauben",
+        "Hint": "Wenn aktiviert, kann die Charaktererstellung nach den 2024-Regeln auf dem Hintergrund-Tab einen eigenen Hintergrund anlegen. Der Hintergrund wird als Welt-Gegenstand gespeichert."
       },
       "WindowX": {
         "Name": "Breite des Actor-Studio-Anwendungsfensters",

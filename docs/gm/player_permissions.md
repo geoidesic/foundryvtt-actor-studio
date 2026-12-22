@@ -1,29 +1,32 @@
 # Player Permissions (GM)
 
-To allow players to use Actor Studio to create their own characters, you need to grant them the necessary permissions within Foundry VTT.
+Players need Foundry permission to create actors, and Actor Studio access-control settings decide which create path they can use.
 
-## Required Permission: "Create New Actors"
+## Required Permission: Create New Actors
 
-The core permission required is **"Create New Actors"**. Without this, players cannot initiate the character creation process using Actor Studio or any other method.
+Without **Create New Actors**, players cannot start character creation in Actor Studio or with Foundry’s default create flow.
 
 ## Granting Permissions
 
-1.  Log in to your Foundry VTT world as the Gamemaster.
-2.  Navigate to the "Game Settings" tab (cog icon).
-3.  Click on "Configure Permissions".
-4.  In the permissions grid, find the row corresponding to the player role you want to grant access to (e.g., "Player", "Trusted Player", "Assistant GM").
-5.  Find the column labeled **"Create New Actors"**.
-6.  Select the desired permission level for that role in the "Create New Actors" column.
+1. Log in as Gamemaster.
+2. Open **Game Settings → Configure Permissions**.
+3. Find the player role you want to allow (Player, Trusted Player, Assistant GM).
+4. Set **Create New Actors** for that role.
 
-## Recommended Role: "Trusted Player"
+Granting this to Trusted Player rather than the default Player role is a common table choice.
 
-It is generally recommended to grant the "Create New Actors" permission only to the **"Trusted Player"** role, or potentially "Assistant GM". Assign players whom you trust to create characters appropriately to this role. Granting this permission to the default "Player" role might not be desired in all campaigns.
+## Actor Studio access control
+
+In **Module Settings → Actor Studio → Access Control**:
+
+- **Disable other Create Actor button:** hides the standard Foundry create path for players so Actor Studio is the only option.
+- **Non-GMs can only create PCs:** players can create Player Characters only.
 
 ## How Players Access Actor Studio
 
-Once granted the "Create New Actors" permission, players can typically access Actor Studio in two ways:
+After permissions are granted, players can start Actor Studio from:
 
-1.  **Actors Directory:** By clicking the "Create Actor" button in the Actors sidebar tab. Actor Studio adds an option here.
-2.  **Sidebar Button:** Actor Studio may add a dedicated button to the main sidebar tools (this might vary based on module version and configuration).
+1. **Actors Directory:** Create Actor, then the Actor Studio option.
+2. **Sidebar button:** shown when **Show button in sidebar** is enabled (UI & Window). A refresh is required after changing that setting.
 
-Ensure your players have the correct permissions assigned to use the tool.
+Players can also reopen an unfinished character with **Continue in Actor Studio**.

@@ -41,8 +41,8 @@ foundryvtt-actor-studio
 ├── lang/
 │   └── en.json                    # Needs modification: Add translations for "Shop", settings, etc.
 ├── docs/
-│   ├── features/
-│   │   └── equipment_purchase.md  # New: Documentation for this feature
+│   ├── player/
+│   │   └── equipment_shop.md
 │   └── ... # Existing docs
 └── module.json                    # Needs modification: Add new JS/CSS files, potentially update dependencies
 ```

@@ -1,39 +1,42 @@
 # Module Structure
 
-## Overview
+Actor Studio is a Foundry VTT module. Source lives in `src/`. `dist/` is generated output.
 
-This document outlines the overall structure of the FoundryVTT module for creating dnd5e Actors. It provides a detailed description of the organization of files and directories, as well as the relationships between various components of the module.
+## Documentation
 
-## Directory Structure
+- `docs/gm/` — GM setup
+- `docs/player/` — player how-to
+- `docs/tcr/` — Cracked Realms compatibility
+- `docs/architecture/` — engineering notes
+- `docs/sequence_diagrams/` — workflow diagrams
+- `docs/testing/` — Quench harness
+- `docs/scripts/` — release tooling
+- `docs/investigations/` — historical debug notes
+- `docs/plans/` — implementation plans
 
-The module is organized into several key directories, each serving a specific purpose:
+## Source layout
 
-- **docs/**: Contains all documentation related to the module, including architecture, features, setup instructions, and an overview.
-  - **architecture/**: Holds documents that describe the internal workings and structure of the module.
-    - **aura_branch.md**: Long-lived `aura` branch, TJS 0.2.x pins, merge=ours manifests, suffix releases.
-    - **foundry_v12_theming.md**: Dark/light UI on Foundry v12 + dnd5e 3.x (why recent CSS/JS mitigations may not apply).
-    - **data_flow.md**: Details the flow of data within the application.
-    - **module_structure.md**: Describes the organization of the module.
-  - **features/**: Contains documentation for each feature of the module.
-    - **ability_scores.md**: Information on setting Ability Scores.
-    - **advancements.md**: Explanation of how advancements are handled.
-    - **actor_creation.md**: Details the actor creation process.
-    - **class_subclass.md**: Information on class and subclass selection.
-    - **compendiums.md**: Details on setting available compendiums.
-    - **race_background.md**: Information on selecting race and background.
-    - **starting_equipment.md**: Details on handling starting equipment.
-  - **setup/**: Contains setup and configuration documentation.
-    - **configuration.md**: Information on configuration settings.
-    - **installation.md**: Instructions for installing the module.
-  - **app_overview.md**: A high-level overview of the module's features and functionalities.
-  - **README.md**: Main documentation file providing an introduction and links to other documents.
+- `src/index.js` — hooks, settings registration, module startup
+- `src/app/` — `PCApplication`, welcome app, Svelte shells
+- `src/components/` — Svelte UI (`atoms`, `molecules`, `organisms`)
+- `src/helpers/` — workflow FSM, advancements, spells, utilities
+- `src/hooks/` — Foundry hook handlers
+- `src/lib/workflow.js` — actor creation, equipment, shop, spells completion
+- `src/plugins/` — level-up, donation tracker, LLM, incomplete-actor resume
+- `src/settings/` — module settings apps and registration
+- `src/stores/` — Svelte stores for creation state, spells, shop, equipment
+- `src/tests/` — unit tests
+- `lang/` — localization
+- `styles/` — module CSS/SASS
 
-## Component Relationships
+## Runtime path
 
-- The **app_overview.md** provides a summary of the module's capabilities, which are further detailed in the **features/** directory.
-- The **architecture/** directory documents the internal structure and data flow, which is essential for understanding how the module operates.
-- Each feature document in the **features/** directory is interconnected, as they collectively contribute to the actor creation process and overall functionality of the module.
+1. GM assigns compendium sources and feature settings.
+2. Player opens Actor Studio (`PCApplication`).
+3. Core tabs write selections into stores.
+4. Create Character runs `WorkflowStateMachine` and `src/lib/workflow.js`.
+5. Advancements are captured into the Advancements tab unless capture is disabled.
+6. Optional Equipment, Shop, and Spells tabs run from settings.
+7. Level-up uses `LevelUpStateMachine` from the character sheet button.
 
-## Conclusion
-
-Understanding the module structure is crucial for developers and users alike, as it provides insights into how the module is organized and how its components interact. This structured approach facilitates easier navigation and comprehension of the module's functionalities.
+See [Data flow](data_flow.md) and [Advancement capture](advancement_capture.md).

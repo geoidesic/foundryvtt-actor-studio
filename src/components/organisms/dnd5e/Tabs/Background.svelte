@@ -19,6 +19,11 @@
   import { MODULE_ID } from "~/src/helpers/constants";
   import AdvancementIconList from "~/src/components/molecules/dnd5e/AdvancementIconList.svelte";
   import RichDescription from "~/src/components/atoms/dnd5e/RichDescription.svelte";
+  import CustomBackgroundForm from "~/src/components/molecules/dnd5e/CustomBackgroundForm.svelte";
+  import {
+    getCustomBackgroundWorldOptions,
+    isCustomBackgroundCreationEnabled,
+  } from "~/src/helpers/customBackground.js";
 
   const isDisabled = getContext('isDisabled') || false;
   const tabTitle = t('Tabs.Background.Title');
@@ -41,27 +46,36 @@
     value = null,
     placeHolder = t('Tabs.Background.Placeholder');
   let packs = getPacksFromSettings("backgrounds");
-  // let folders = getFoldersFromMultiplePacks(packs, 1);
-  // let folderIds = folders.map((x) => x._id);
-  let allItems = extractItemsFromPacksSync(packs, [
-    "name->label",
-    "img",
-    "type",
-    "folder",
-    "uuid->value",
-    "_id",
-  ]);
-  let itemDefinitions = allItems
-    .filter((x) => x.type == "background")
-    .sort((a, b) => a.label.localeCompare(b.label));
+  let allItems = [];
+  let itemDefinitions = [];
+  let customFormOpen = false;
+  const customBackgroundEnabled = isCustomBackgroundCreationEnabled();
+
+  const loadBackgroundDefinitions = () => {
+    packs = getPacksFromSettings("backgrounds");
+    allItems = extractItemsFromPacksSync(packs, [
+      "name->label",
+      "img",
+      "type",
+      "folder",
+      "uuid->value",
+      "_id",
+    ]);
+    const packBackgrounds = allItems.filter((x) => x.type == "background");
+    itemDefinitions = [...packBackgrounds, ...getCustomBackgroundWorldOptions()]
+      .sort((a, b) => a.label.localeCompare(b.label));
+  };
+
+  loadBackgroundDefinitions();
   const actor = getContext("#doc");
 
   $: options = itemDefinitions;
+  $: canCreateCustomBackground = customBackgroundEnabled && !isDisabled && !$readOnlyTabs.includes('background');
   $: advancementComponents = {};
   $: html = $background?.system?.description.value || "";
   $: backgrounds = allItems.filter((x) => x.type == "background");
   $: advancementArray = getAdvancementEntryCount($background?.system?.advancement)
-    ? advancementEntriesToArray($background.system.advancement).filter((value) => value.level === $level)
+    ? advancementEntriesToArray($background.system.advancement).filter((value) => value.level === $level || value.level === 0)
     : [];
 
   // Match the Class tab: preview mode is a two-panel layout; otherwise the
@@ -112,7 +126,22 @@
   };
 
 
+  const openCustomBackgroundForm = () => {
+    customFormOpen = true;
+  };
+
+  const closeCustomBackgroundForm = () => {
+    customFormOpen = false;
+  };
+
+  const handleCustomBackgroundCreated = async (created) => {
+    loadBackgroundDefinitions();
+    customFormOpen = false;
+    if (created?.uuid) await selectBackgroundHandler(created.uuid);
+  };
+
   onMount(async () => {
+    loadBackgroundDefinitions();
     // console.log('[BG] onMount, $background:', $background);
     let backgroundUuid = null;
     if (isSelectionAutomationEnabled()) {
@@ -139,6 +168,11 @@ StandardTabLayout(title="{tabTitle}" showTitle="{true}" tabName="background" sin
       .flex0.required(class="{$background ? '' : 'active'}") *
       .flex3
         IconSelect.icon-select({options} {active} {placeHolder} groupBy="{['sourceBook','packLabel']}" handler="{selectBackgroundHandler}" id="background-select" bind:value disabled="{isDisabled}")
+    +if("canCreateCustomBackground && !customFormOpen")
+      .flexrow.mt-xs
+        button(type="button" on:click!="{openCustomBackgroundForm}") {t('Tabs.Background.Custom.Open')}
+    +if("canCreateCustomBackground && customFormOpen")
+      CustomBackgroundForm(disabled="{isDisabled}" onCreated="{handleCustomBackgroundCreated}" onCancel="{closeCustomBackgroundForm}")
     +if("canRenderTwoPanels")
       +if("!$readOnlyTabs.includes('background')")
         .flexrow.mb-xs

@@ -25,7 +25,7 @@ export default class AccessControlSettingsApp extends SvelteApplication {
       minimizable: true,
       draggable: true,
       width: defaultWidth,
-      height: 400,
+      height: 520,
       minWidth: 500,
       minHeight: 300,
       headerIcon: 'modules/foundryvtt-actor-studio/assets/actor-studio-logo-dragon-white.png',

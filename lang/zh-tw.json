@@ -114,7 +114,32 @@
       },
       "Background": {
         "Title": "背景",
-        "Placeholder": "背景"
+        "Placeholder": "背景",
+        "Custom": {
+          "Open": "建立自訂背景",
+          "FormTitle": "自訂背景",
+          "Name": "名稱",
+          "Abilities": "屬性值（選擇 3 項）",
+          "Feat": "起源專長",
+          "FeatPlaceholder": "選擇起源專長",
+          "SkillA": "技能熟練",
+          "SkillB": "第二項技能熟練",
+          "SkillPlaceholder": "選擇技能",
+          "Tool": "工具熟練",
+          "ToolPlaceholder": "選擇工具",
+          "GoldHint": "此背景給予 50 GP。建立後可用金幣購買起始裝備。",
+          "Create": "建立背景",
+          "Loading": "正在載入自訂背景選項…",
+          "LoadFailed": "無法載入自訂背景選項。",
+          "NoOriginFeats": "在已設定的專長來源中找不到起源專長。",
+          "NoTools": "沒有可用的工具熟練。",
+          "Invalid": "建立前請完成所有自訂背景欄位。",
+          "Disabled": "自訂背景建立已停用。",
+          "NoGm": "必須有 GM 連線才能建立自訂背景。",
+          "CreateFailed": "無法建立自訂背景。",
+          "WorldGroup": "自訂背景",
+          "FolderName": "Actor Studio 自訂背景"
+        }
       },
       "Equipment": {
         "Title": "裝備"
@@ -338,6 +363,10 @@
       "NonGmsCanOnlyCreatePCs": {
         "Name": "非GM僅能建立PC",
         "Hint": "如果啟用，非GM僅能建立玩家角色，而不能建立其他角色類型"
+      },
+      "AllowCustomBackgroundCreation": {
+        "Name": "允許建立自訂背景",
+        "Hint": "啟用後，2024 規則的角色建立可在背景分頁建立自訂背景。該背景會儲存為世界物品。"
       },
       "WindowX": {
         "Name": "Actor Studio 視窗寬度",

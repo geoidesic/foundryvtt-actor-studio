@@ -17,6 +17,8 @@ For detailed setup and usage instructions, please refer to the full documentatio
 
 *   **[GM Guide](./docs/gm/README.md):** Installation, configuration, and permissions.
 *   **[Player Guide](./docs/player/README.md):** Character creation and leveling up.
+*   **[TCR / Cracked Realms](./docs/tcr/README.md):** Compatibility notes for The Cracked Realms stack.
+*   **[Full documentation index](./docs/README.md):** Architecture, testing, and release notes.
 
 ## Key Features (dnd5e)
 
@@ -41,8 +43,8 @@ For detailed setup and usage instructions, please refer to the full documentatio
 3.  **Create:** Click "Create Character".
 4.  **Advancements:** Follow the pop-up prompts to make choices (skills, languages, etc.).
 5.  **Equipment Selection:** Select starting equipment/gold if prompted.
-6.  **Equipment Shop** Buy equipment using your starting gold
-7.  **Spell Selection** Select spells for your level
+6.  **Equipment Shop** Buy equipment using your starting gold (see [Equipment Shop](./docs/player/equipment_shop.md)).
+7.  **Spell Selection** Select spells for your level (see [Spells](./docs/player/spells.md)).
 8.  **Level Up:** When you gain a level, use the "Level Up" button on your character sheet.
 
 *(See the [Player Guide](./docs/player/README.md) for full details)*

@@ -114,7 +114,32 @@
       },
       "Background": {
         "Title": "Background",
-        "Placeholder": "Backgrounds"
+        "Placeholder": "Backgrounds",
+        "Custom": {
+          "Open": "Create Custom Background",
+          "FormTitle": "Custom Background",
+          "Name": "Name",
+          "Abilities": "Ability Scores (choose 3)",
+          "Feat": "Origin Feat",
+          "FeatPlaceholder": "Select an Origin feat",
+          "SkillA": "Skill Proficiency",
+          "SkillB": "Second Skill Proficiency",
+          "SkillPlaceholder": "Select a skill",
+          "Tool": "Tool Proficiency",
+          "ToolPlaceholder": "Select a tool",
+          "GoldHint": "This background grants 50 GP. Buy starting equipment from gold after creation.",
+          "Create": "Create Background",
+          "Loading": "Loading custom background options…",
+          "LoadFailed": "Could not load custom background options.",
+          "NoOriginFeats": "No Origin feats were found in the configured feat sources.",
+          "NoTools": "No tool proficiencies are available.",
+          "Invalid": "Complete every custom background field before creating it.",
+          "Disabled": "Custom background creation is disabled.",
+          "NoGm": "A GM must be connected to create a custom background.",
+          "CreateFailed": "Could not create the custom background.",
+          "WorldGroup": "Custom Backgrounds",
+          "FolderName": "Actor Studio Custom Backgrounds"
+        }
       },
       "Equipment": {
         "Title": "Equipment"
@@ -338,6 +363,10 @@
       "NonGmsCanOnlyCreatePCs": {
         "Name": "Non-GMs can only create PCs",
         "Hint": "If enabled, non-GMs will only be able to create Player Characters, not other actor types"
+      },
+      "AllowCustomBackgroundCreation": {
+        "Name": "Allow custom background creation",
+        "Hint": "When enabled, 2024 character creation can build a custom background on the Background tab. The background is stored as a world Item."
       },
       "WindowX": {
         "Name": "Actor Studio application window width",

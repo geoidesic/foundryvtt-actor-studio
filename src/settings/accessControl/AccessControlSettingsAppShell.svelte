@@ -25,6 +25,15 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
             span {game.i18n.localize('GAS.Setting.NonGmsCanOnlyCreatePCs.Name')}
           p.hint {game.i18n.localize('GAS.Setting.NonGmsCanOnlyCreatePCs.Hint')}
 
+        .setting-item
+          label
+            input(
+              type="checkbox"
+              bind:checked="{allowCustomBackgroundCreation}"
+            )
+            span {game.i18n.localize('GAS.Setting.AllowCustomBackgroundCreation.Name')}
+          p.hint {game.i18n.localize('GAS.Setting.AllowCustomBackgroundCreation.Hint')}
+
     footer.settings-footer
       button.cancel-button(on:click="{cancelSettings}") Cancel
       button.save-button(on:click="{saveSettings}") Save
@@ -43,11 +52,13 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   // Load current settings
   let disableOtherActorCreationOptionsForPlayers = safeGetSetting(MODULE_ID, 'disableOtherActorCreationOptionsForPlayers', true);
   let nonGmsCanOnlyCreatePCs = safeGetSetting(MODULE_ID, 'nonGmsCanOnlyCreatePCs', true);
+  let allowCustomBackgroundCreation = safeGetSetting(MODULE_ID, 'allowCustomBackgroundCreation', true);
 
   async function saveSettings() {
     try {
       await game.settings.set(MODULE_ID, 'disableOtherActorCreationOptionsForPlayers', disableOtherActorCreationOptionsForPlayers);
       await game.settings.set(MODULE_ID, 'nonGmsCanOnlyCreatePCs', nonGmsCanOnlyCreatePCs);
+      await game.settings.set(MODULE_ID, 'allowCustomBackgroundCreation', allowCustomBackgroundCreation);
 
       ui.notifications.info('Access control settings saved successfully');
       application.close();

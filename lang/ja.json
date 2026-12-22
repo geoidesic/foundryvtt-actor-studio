@@ -114,7 +114,32 @@
       },
       "Background": {
         "Title": "背景",
-        "Placeholder": "背景"
+        "Placeholder": "背景",
+        "Custom": {
+          "Open": "カスタム背景を作成",
+          "FormTitle": "カスタム背景",
+          "Name": "名前",
+          "Abilities": "能力値（3つ選択）",
+          "Feat": "起源特技",
+          "FeatPlaceholder": "起源特技を選択",
+          "SkillA": "技能習熟",
+          "SkillB": "2つ目の技能習熟",
+          "SkillPlaceholder": "技能を選択",
+          "Tool": "道具習熟",
+          "ToolPlaceholder": "道具を選択",
+          "GoldHint": "この背景は50 GPを与えます。作成後に初期装備を購入できます。",
+          "Create": "背景を作成",
+          "Loading": "カスタム背景の選択肢を読み込み中…",
+          "LoadFailed": "カスタム背景の選択肢を読み込めませんでした。",
+          "NoOriginFeats": "設定された特技ソースに起源特技が見つかりません。",
+          "NoTools": "利用できる道具習熟がありません。",
+          "Invalid": "作成する前にカスタム背景の項目をすべて入力してください。",
+          "Disabled": "カスタム背景の作成は無効です。",
+          "NoGm": "カスタム背景を作成するにはGMが接続している必要があります。",
+          "CreateFailed": "カスタム背景を作成できませんでした。",
+          "WorldGroup": "カスタム背景",
+          "FolderName": "Actor Studio カスタム背景"
+        }
       },
       "Equipment": {
         "Title": "装備"
@@ -338,6 +363,10 @@
       "NonGmsCanOnlyCreatePCs": {
         "Name": "GM以外はPCのみ作成可能",
         "Hint": "有効にすると、GM以外は他のアクタータイプではなく、プレイヤーキャラクターのみを作成できます"
+      },
+      "AllowCustomBackgroundCreation": {
+        "Name": "カスタム背景の作成を許可",
+        "Hint": "有効にすると、2024ルールのキャラクター作成で背景タブからカスタム背景を作成できます。背景はワールドアイテムとして保存されます。"
       },
       "WindowX": {
         "Name": "アクタースタジオアプリケーションウィンドウの幅",

@@ -1,42 +1,42 @@
 # Character Creation Overview (Player)
 
-Welcome to Actor Studio! This tool guides you through creating your dnd5e character step-by-step.
+Actor Studio guides you through creating a dnd5e character.
 
 ## Launching Actor Studio
 
-Your GM needs to grant you permission to create actors first. Once you have permission, you can usually start Actor Studio by:
+Your GM must grant **Create New Actors**. Then:
 
-1.  Going to the "Actors" sidebar tab (icon looks like a person).
-2.  Clicking the "Create Actor" button.
-3.  Choosing the "Actor Studio" option (or similar) presented.
+1. Open the **Actors** sidebar tab.
+2. Click **Create Actor**.
+3. Choose the Actor Studio option.
 
-Alternatively, your GM might point you to a specific button added by Actor Studio elsewhere in the interface.
+Your GM may also enable an Actor Studio button in the sidebar.
 
-## The Workflow: Tabs and Previews
+If a character was left unfinished, open it and choose **Continue in Actor Studio**.
 
-Actor Studio presents character creation as a series of tabs:
+## Core tabs
 
-1.  **Ability Scores:** Set your character's core stats.
-2.  **Race:** Choose your character's race.
-3.  **Background:** Select a background.
-4.  **Class & Subclass:** Pick your starting class and potentially a subclass.
-5.  **Advancements:** Preview the features and choices you'll get from your selections.
+Work through the tabs. Default order is:
 
--   **Navigate:** Work through the tabs sequentially using the navigation buttons or by clicking the tab headers.
--   **Make Selections:** Click on the options presented in each tab (e.g., click on a race name, choose an ability score method).
--   **Preview:** As you make choices, the interface often updates to show you the immediate effects (e.g., ability score changes based on race). You can freely go back and change previous selections to explore different combinations.
+1. **Ability Scores**
+2. **Race** (2024 rules: **Species**)
+3. **Background**
+4. **Class & Subclass**
+
+Your GM can reorder these four tabs. Use the tab headers or navigation buttons. You can go back and change earlier choices before creating the character.
+
+The **Advancements** tab previews features from your current selections.
 
 ## Creating the Character
 
-Once you have made selections in all the main tabs and are happy with your choices:
+1. Click **Create Character**.
+2. Actor Studio creates the actor.
+3. If Biography is enabled, complete that tab.
+4. Complete dnd5e Advancement prompts (skills, languages, tools, and similar choices).
+5. If enabled, complete **Starting Equipment**.
+6. If enabled and you have starting gold, use the **Shop**.
+7. If enabled and you are a spellcaster, select **Spells**.
 
-1.  **Click "Create Character":** Find and click the button labeled "Create Character" (or similar).
-2.  **Actor Generation:** Actor Studio will create a new Actor sheet for your character in the Actors sidebar.
-3.  **Advancement Prompts:** Immediately after the actor is created, the dnd5e system's Advancement prompts will appear. You **must** complete these to make choices granted by your race, class, and background (like skill proficiencies, languages, tool proficiencies, etc.). Follow the prompts carefully.
-4.  **Starting Equipment/Gold:** After Advancements are done, you might be prompted to choose starting equipment or take starting gold, depending on your class and background choices and the GM's configuration.
+When the workflow finishes, Actor Studio closes and the character sheet opens.
 
-Your basic character is now ready! You can open the character sheet from the Actors sidebar.
-
-*(Video/Screenshot Placeholder: Show the main Actor Studio interface with tabs)*
-*(Video/Screenshot Placeholder: Show the "Create Character" button)*
-*(Video/Screenshot Placeholder: Show an example Advancement prompt)*
+See the other Player Guide pages for each step.

@@ -30,4 +30,13 @@ export function registerAccessControlSettings() {
     type: Boolean,
     default: true
   });
+
+  game.settings.register(MODULE_ID, 'allowCustomBackgroundCreation', {
+    name: game.i18n.localize('GAS.Setting.AllowCustomBackgroundCreation.Name'),
+    hint: game.i18n.localize('GAS.Setting.AllowCustomBackgroundCreation.Hint'),
+    scope: 'world',
+    config: false,
+    type: Boolean,
+    default: true
+  });
 }
