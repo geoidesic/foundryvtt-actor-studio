@@ -1,6 +1,6 @@
 # Configuration Guide (GM)
 
-Actor Studio settings live under **Game Settings → Configure Settings → Module Settings → Actor Studio**. Most options open from submenu buttons rather than the flat settings list.
+Actor Studio settings live under the settings sidebar **Game Settings → [Aardvark Games] Actor Studio**. Most options open from submenu buttons rather than that list.
 
 On first load, a welcome window appears. Tick **Don't show this message again** to hide it. Re-enable it later with the user setting of the same name.
 
@@ -94,11 +94,11 @@ Subclass choice on the Class or Level Up tab replaces the matching advancement p
 
 ## Access Control
 
-Open **Access Control**:
+These checkboxes are not on the Actor Studio settings list. Open **Game Settings → [Aardvark Games] Actor Studio**, then click **Configure access control**. The window title is **Actor Studio - Access Control**. Change the boxes under **Player Restrictions**, then click **Save**.
 
 - **Disable other Create Actor button:** players create characters only through Actor Studio ([#188](https://github.com/geoidesic/foundryvtt-actor-studio/issues/188)).
 - **Non-GMs can only create PCs:** blocks other actor types for players.
-- **Allow custom background creation:** 2024 tables can build a custom background on the Background tab. The item is stored as a world Item in **Actor Studio Custom Backgrounds**. A GM must be connected so the Item can be created.
+- **Allow custom background creation:** default on. 2024 tables can build a custom background on the Background tab. The Item is stored in **Actor Studio Custom Backgrounds**. A GM must be connected so the Item can be created. See [Custom content](custom-content.md).
 
 See [Player Permissions](player_permissions.md).
 

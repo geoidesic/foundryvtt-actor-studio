@@ -24,7 +24,7 @@ Work through the tabs. Default order is:
 
 1. **Ability Scores**
 2. **Race** (2024 rules: **Species**)
-3. **Background**
+3. **Background** — 2024 tables can also create a custom background here. See [Race & Background](race_and_background.md).
 4. **Class & Subclass**
 
 Your GM can reorder these four tabs. Use the tab headers or navigation buttons. You can go back and change earlier choices before creating the character.

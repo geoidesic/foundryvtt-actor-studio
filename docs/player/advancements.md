@@ -22,6 +22,7 @@ While using Actor Studio *before* creating the character:
 
 - **Subclass:** choose the subclass on the Class tab (creation) or Level Up tab. The advancement prompt shows that the choice is made there ([#219](https://github.com/geoidesic/foundryvtt-actor-studio/issues/219)).
 - **Spell grants:** Magic Initiate and similar Item Choice spell picks are made on the [Spells](spells.md) tab when spell selection is enabled ([#176](https://github.com/geoidesic/foundryvtt-actor-studio/issues/176), [#306](https://github.com/geoidesic/foundryvtt-actor-studio/issues/306)).
+- **Custom backgrounds:** the Background form chooses three abilities, but the 3-point split (max +2) and the two language choices happen in these Advancement prompts. Skills, the tool, Common, and the Origin feat are already stored on the custom background Item.
 
 ### Feat selection
 

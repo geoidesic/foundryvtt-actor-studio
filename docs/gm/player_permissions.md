@@ -19,11 +19,11 @@ Players do not need **Modify Configuration Settings**. Level-up progress is kept
 
 ## Actor Studio access control
 
-In **Module Settings → Actor Studio → Access Control**:
+Open **Game Settings → [Aardvark Games] Actor Studio → Configure access control**:
 
 - **Disable other Create Actor button:** hides the standard Foundry create path for players so Actor Studio is the only option.
 - **Non-GMs can only create PCs:** players can create Player Characters only.
-- **Allow custom background creation:** 2024 players can create a custom background. A GM must be connected so the world Item can be created.
+- **Allow custom background creation:** default on. 2024 players can create a custom background. They do not need **Create New Items**. A GM must be connected so the world Item can be created. See [Custom content](custom-content.md).
 
 ## How Players Access Actor Studio
 

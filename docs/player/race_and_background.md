@@ -22,14 +22,38 @@ Background benefits apply during creation, often through Advancement prompts.
 
 ## Custom backgrounds (2024)
 
-If your GM left custom backgrounds enabled, 2024 creation shows **Create Custom Background**.
+On 2024 tables, the Background tab shows **Create Custom Background** when your GM left that option on. The button is hidden on 2014 rules, when the GM turned the option off, and after **Create Character** locks the Background tab.
 
-1. Enter a name.
-2. Choose three ability scores.
-3. Choose an Origin feat.
-4. Choose two skills and one tool.
-5. Click **Create Background**.
+### Create a background
 
-The new background is saved in the world and selected for this character. Custom backgrounds grant 50 GP; buy starting equipment from gold after creation.
+1. Click **Create Custom Background**.
+2. Fill every field on the **Custom Background** form:
+   - **Name**
+   - **Ability Scores (choose 3):** click three abilities. The other three stay locked.
+   - **Origin Feat:** pick one Origin feat from the Feat sources your GM assigned, plus any Origin feats stored in the world.
+   - **Skill Proficiency** and **Second Skill Proficiency:** the two skills must be different.
+   - **Tool Proficiency**
+3. Click **Create Background**. **Cancel** closes the form without saving.
 
-A GM must be connected while the background is created. If the button is missing, custom backgrounds are off or the table is not using 2024 rules.
+**Create Background** stays disabled until every field is filled. The form notes that the background grants 50 GP and no starting gear.
+
+After a successful create, Actor Studio selects the new background. It appears in the Background list under **Custom Backgrounds** and can be chosen again on later characters.
+
+### What you choose later
+
+The form does not split ability points or pick languages.
+
+After **Create Character**, Advancement applies the Origin feat, skills, and tool already stored on the background. You still:
+
+- split 3 ability-score points among the three chosen abilities, with a maximum of +2 on any one score
+- choose two standard languages; Common is already granted
+
+Class and background gold still follow [Starting Equipment](starting_equipment.md). Custom backgrounds contribute 50 GP.
+
+### If create fails
+
+A GM must be connected. Players send the create request to the GM; they do not need permission to create Items themselves.
+
+If the Origin feat list is empty, ask the GM to assign Feat packs that contain Origin feats.
+
+See [Custom content](../gm/custom-content.md) for where the world Item is stored and how the GM turns the feature on.

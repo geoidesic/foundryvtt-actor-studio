@@ -4,19 +4,48 @@ Homebrew classes, subclasses, feats, and 2024 custom backgrounds need a few Acto
 
 ## Custom backgrounds (2024)
 
-When **Allow custom background creation** is on and the world uses 2024 rules, players can click **Create Custom Background** on the Background tab.
+2024 character creation can author a PHB-shaped custom background on the Background tab. The feature is on by default. It is unavailable on 2014 rules, including dnd5e 3.x.
 
-The form requires:
+### Turn it on or off
 
-- Name
-- Three ability scores
-- One Origin feat from the assigned Feat sources
-- Two skills
-- One tool proficiency
+The checkbox is not on the Actor Studio settings list.
 
-Actor Studio creates a world Item with 50 GP and no starting gear. Players buy equipment from gold after creation. Custom backgrounds appear in the Background list under **Custom Backgrounds**.
+1. Open the settings sidebar **Game Settings**.
+2. Select **[Aardvark Games] Actor Studio**.
+3. Click **Configure access control**.
+4. Under **Player Restrictions**, set **Allow custom background creation**.
+5. Click **Save**.
 
-A GM client must be connected. Players send the create request over the module socket.
+Default is on. Turning it off hides **Create Custom Background**. Existing custom backgrounds stay in the Background list.
+
+### What players fill in
+
+The form requires a name, three ability scores, one Origin feat, two different skills, and one tool. Ability-point split and languages are chosen later in Advancement prompts.
+
+Origin feats come from the Feat packs assigned under Compendium Sources, plus Origin feats stored as world Items. Duplicate feat names from more than one pack are listed once. If no Origin feats are available, the form cannot be completed.
+
+### What Actor Studio stores
+
+Create writes a world Item into the Items folder **Actor Studio Custom Backgrounds**. The Background dropdown lists those Items under **Custom Backgrounds**.
+
+The Item matches a 2024 background:
+
+- Ability Score Improvement: 3 points, cap +2, unchosen abilities locked
+- Trait grants: the two chosen skills and the chosen tool
+- Item Grant: the chosen Origin feat
+- Languages: Common, plus a choice of two standard languages
+- Wealth 50 GP, no starting equipment
+- Source rules 2024, custom source Actor Studio
+
+The creating user is Owner. Default permission is None, so other players do not see the Item in the Items directory. Actor Studio still lists loaded world custom backgrounds on the Background tab. Raise the Item’s default permission if players should open it from the sidebar.
+
+GMs can edit or delete these Items like any other world background. Deleting the Item removes it from the Background list.
+
+### Player create and permissions
+
+Players need **Create New Actors** to open Actor Studio. They do not need **Create New Items**. A player create request goes to the connected GM over the module socket; the GM client creates the Item. If no GM is connected, create fails with **A GM must be connected to create a custom background.**
+
+See [Race & Background](../player/race_and_background.md) for the player steps and [Player Permissions](player_permissions.md).
 
 ## Spell Lists advancement
 

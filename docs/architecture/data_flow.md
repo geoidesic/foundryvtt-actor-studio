@@ -3,7 +3,7 @@
 ## Character creation
 
 1. **Sources.** `compendiumSources` selects packs. Helpers in `src/helpers/Utility.js` index those packs. Donation Tracker may filter pack entries for non-GM users.
-2. **Selections.** Core tabs write ability scores, race/species, background, class, and subclass into Svelte stores.
+2. **Selections.** Core tabs write ability scores, race/species, background, class, and subclass into Svelte stores. On 2024 tables, **Create Custom Background** can write a world Item first (`src/helpers/customBackground.js`); player creates hop to the GM over `module.foundryvtt-actor-studio`.
 3. **Create.** Footer **Create Character** calls `createActorInGameAndEmbedItems()` in `src/lib/workflow.js`. `WorkflowStateMachine` moves to `creating_character`, then `Actor.create`.
 4. **Biography.** If `EnableBiographyTab` is on, the Biography tab runs before advancements.
 5. **Advancements.** Selected items enter `dropItemRegistry`. `AdvancementManager` drops them onto the actor so dnd5e opens advancement dialogs. Capture moves those dialogs into the Advancements tab. See [Advancement capture](advancement_capture.md).
