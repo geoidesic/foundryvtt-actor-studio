@@ -187,14 +187,70 @@ export const isSpellcaster = derived(
   }
 );
 
+function warlockSpellLevelForClassLevel(classLevel) {
+  const level = Number(classLevel) || 0;
+  if (level >= 9) return 5;
+  if (level >= 7) return 4;
+  if (level >= 5) return 3;
+  if (level >= 3) return 2;
+  if (level >= 1) return 1;
+  return 0;
+}
+
+function classSpellcastingProgression(classDoc) {
+  return classDoc?.system?.spellcasting?.progression
+    || classDoc?.spellcasting?.progression
+    || null;
+}
+
+function classIdentifierOf(classDoc) {
+  return String(
+    classDoc?.system?.identifier
+    || classDoc?.identifier
+    || classDoc?.name
+    || ''
+  ).toLowerCase();
+}
+
+function actorClassItems(actor) {
+  const items = actor?.items;
+  if (!items) return [];
+  if (Array.isArray(items)) return items;
+  if (Array.isArray(items.contents)) return items.contents;
+  try { return Array.from(items); } catch (_) { return []; }
+}
+
+function warlockClassLevel(actor, classDoc, levelUpClassLevel) {
+  if (Number(levelUpClassLevel) > 0) return Number(levelUpClassLevel);
+  const identifier = classIdentifierOf(classDoc) || 'warlock';
+  const match = actorClassItems(actor).find((item) =>
+    item?.type === 'class' && classIdentifierOf(item) === identifier
+  );
+  return Number(match?.system?.levels || classDoc?.system?.levels || actor?.system?.details?.level || 0) || 0;
+}
+
 // Derived store to get maximum spell level character can cast
 export const maxSpellLevel = derived(
-  [currentCharacter, isLevelUp, newLevelValueForExistingClass],
-  ([$currentCharacter, $isLevelUp, $newLevelValueForExistingClass]) => {
+  [currentCharacter, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, characterClass],
+  ([$currentCharacter, $isLevelUp, $newLevelValueForExistingClass, $levelUpClassObject, $characterClass]) => {
     if (!$currentCharacter) return 0;
 
     const actorData = $currentCharacter.system || $currentCharacter.data?.data;
     if (!actorData) return 0;
+
+    const selectionClass = ($isLevelUp && $levelUpClassObject) ? $levelUpClassObject : $characterClass;
+    if (classSpellcastingProgression(selectionClass) === 'pact') {
+      const classLevel = warlockClassLevel(
+        $currentCharacter,
+        selectionClass,
+        $isLevelUp ? $newLevelValueForExistingClass : null
+      );
+      const pactLevel = warlockSpellLevelForClassLevel(classLevel);
+      if (pactLevel > 0) {
+        window.GAS.log.d('[SPELLS] maxSpellLevel from pact class level:', pactLevel, 'class level:', classLevel);
+        return pactLevel;
+      }
+    }
 
     let hasPactMagic = false;
 
