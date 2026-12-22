@@ -295,6 +295,8 @@ export function mapSpellDocToAvailableSpell(doc) {
     img: doc.img,
     type: doc.type,
     uuid: doc.uuid,
+    _stats: doc._stats,
+    flags: doc.flags,
     system: {
       level: sys.level,
       school: sys.school,
@@ -303,6 +305,7 @@ export function mapSpellDocToAvailableSpell(doc) {
       components: sys.components,
       properties,
       description: sys.description,
+      source: sys.source,
       // Keep both shapes so UI can read value (4.x) or cost (3.x) safely.
       activation: {
         ...activation,

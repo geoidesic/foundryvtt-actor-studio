@@ -1839,6 +1839,14 @@ export async function finalizeSpellSelection(actor) {
         : foundry.utils.deepClone(itemData);
 
       // Strip document / ownership metadata that can carry stale references.
+      // Keep the compendium source so the sheet can show the source book and class tags.
+      const compendiumSource = spellObject._stats?.compendiumSource
+        || spellObject.flags?.dnd5e?.sourceId
+        || spellObject.flags?.core?.sourceId
+        || spellObject.uuid
+        || itemData?.uuid
+        || null;
+
       delete spellObject._id;
       delete spellObject.uuid;
       delete spellObject.parent;
@@ -1846,7 +1854,14 @@ export async function finalizeSpellSelection(actor) {
       delete spellObject.folder;
       delete spellObject.sort;
 
-      if (spellObject._stats && typeof spellObject._stats === 'object') {
+      if (compendiumSource) {
+        spellObject._stats = { compendiumSource };
+        spellObject.flags = spellObject.flags || {};
+        spellObject.flags.core = {
+          ...(spellObject.flags.core || {}),
+          sourceId: spellObject.flags.core?.sourceId || compendiumSource,
+        };
+      } else if (spellObject._stats && typeof spellObject._stats === 'object') {
         delete spellObject._stats;
       }
 
