@@ -450,6 +450,67 @@ function getSpellcastingSubclassIdentifier(actor) {
   return '';
 }
 
+function scaleEntriesFromSubclass(subclassItem) {
+  const entries = [];
+  const pushAll = (value) => {
+    if (!value) return;
+    if (Array.isArray(value)) entries.push(...value);
+    else if (typeof value.values === 'function') entries.push(...value.values());
+    else if (typeof value === 'object') entries.push(...Object.values(value));
+  };
+
+  pushAll(advancementEntriesToArray(subclassItem?.system?.advancement));
+  pushAll(subclassItem?.advancement?.byId);
+  pushAll(subclassItem?.document?.advancement?.byId);
+  return entries.filter((entry) => entry?.type === 'ScaleValue');
+}
+
+function scaleCountAtLevel(advancement, level) {
+  const scale = advancement?.configuration?.scale;
+  if (!scale || typeof scale !== 'object') return null;
+
+  const keys = (scale instanceof Map ? Array.from(scale.keys()) : Object.keys(scale))
+    .map((key) => Number(key))
+    .filter((key) => Number.isFinite(key) && key <= level)
+    .sort((a, b) => b - a);
+  if (!keys.length) return 0;
+
+  const entry = scale instanceof Map
+    ? (scale.get(keys[0]) ?? scale.get(String(keys[0])))
+    : (scale[keys[0]] ?? scale[String(keys[0])]);
+  const raw = (entry && typeof entry === 'object') ? (entry.value ?? entry.number ?? entry.n) : entry;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Read Cantrips Known / Spells Known from dnd5e ScaleValue configuration.scale.
+ * ScaleValue.levels is the list of class levels, not the spell counts.
+ */
+function readSubclassScaleSpellLimits(subclassItem, level) {
+  const advancements = scaleEntriesFromSubclass(subclassItem);
+  let cantrips = null;
+  let spells = null;
+  let sawScale = false;
+
+  for (const advancement of advancements) {
+    if (!advancement?.configuration?.scale) continue;
+    sawScale = true;
+    const title = String(advancement.title || '').toLowerCase();
+    const count = scaleCountAtLevel(advancement, level);
+    if (count === null) continue;
+    if (title.includes('cantrip')) cantrips = count;
+    else if (title.includes('spell')) spells = count;
+  }
+
+  if (!sawScale) return null;
+  return {
+    cantrips: Math.max(0, cantrips ?? 0),
+    spells: Math.max(0, spells ?? 0),
+    hasAllSpells: false,
+  };
+}
+
 // Helper function to parse spell limits from advancement data
 function parseSpellLimitsFromAdvancement(subclassItem, level) {
   if (!subclassItem) {
@@ -475,6 +536,12 @@ function parseSpellLimitsFromAdvancement(subclassItem, level) {
   if (!hasSpellcastingProgression) {
     window.GAS.log.d('[SPELLS] parseSpellLimitsFromAdvancement: Subclass does NOT grant spellcasting, returning null');
     return null;
+  }
+
+  const scaleLimits = readSubclassScaleSpellLimits(subclassItem, level);
+  if (scaleLimits) {
+    window.GAS.log.d('[SPELLS] parseSpellLimitsFromAdvancement: Using ScaleValue configuration.scale', scaleLimits);
+    return scaleLimits;
   }
   
   // Try multiple possible locations for the advancement data
