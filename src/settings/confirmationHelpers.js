@@ -1,5 +1,8 @@
-import { TJSDialog } from '#runtime/svelte/application';
+import { MODULE_ID } from '~/src/helpers/constants';
 import { localize } from '~/src/helpers/Utility';
+
+let reloadBatchDepth = 0;
+let reloadBatchSnapshot = null;
 
 /**
  * Foundry v13+ forces ApplicationV1 to `theme-light` (parchment) unless `theme-dark`
@@ -30,6 +33,7 @@ async function confirmDialog({ title, content, defaultYes = true }) {
     });
   }
 
+  const { TJSDialog } = await import('#runtime/svelte/application');
   return TJSDialog.confirm({
     modal: true,
     draggable: false,
@@ -39,6 +43,71 @@ async function confirmDialog({ title, content, defaultYes = true }) {
   }, {
     classes: getDialogThemeClasses()
   });
+}
+
+function cloneSettingValue(value) {
+  if (foundry?.utils?.deepClone) return foundry.utils.deepClone(value);
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value));
+}
+
+function settingValuesEqual(left, right) {
+  if (foundry?.utils?.equals) return foundry.utils.equals(left, right);
+  if (left === right) return true;
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch (_) {
+    return false;
+  }
+}
+
+function forEachRegisteredSetting(callback) {
+  const registry = game.settings?.settings;
+  if (!registry) return;
+
+  if (typeof registry.forEach === 'function') {
+    registry.forEach((config, fullKey) => callback(fullKey, config));
+    return;
+  }
+
+  if (typeof registry.entries === 'function') {
+    for (const [fullKey, config] of registry.entries()) {
+      callback(fullKey, config);
+    }
+  }
+}
+
+function getRequiresReloadKeys() {
+  const keys = [];
+  const prefix = `${MODULE_ID}.`;
+
+  forEachRegisteredSetting((fullKey, config) => {
+    if (typeof fullKey !== 'string' || !fullKey.startsWith(prefix)) return;
+    if (!config?.requiresReload) return;
+    keys.push(fullKey.slice(prefix.length));
+  });
+
+  return keys;
+}
+
+function snapshotRequiresReloadSettings() {
+  const snapshot = {};
+  for (const key of getRequiresReloadKeys()) {
+    snapshot[key] = cloneSettingValue(game.settings.get(MODULE_ID, key));
+  }
+  return snapshot;
+}
+
+function requiresReloadSettingsChanged(snapshot) {
+  if (!snapshot) return false;
+
+  for (const [key, previous] of Object.entries(snapshot)) {
+    if (!settingValuesEqual(previous, game.settings.get(MODULE_ID, key))) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export async function showReloadRequiredConfirm({ world = true } = {}) {
@@ -55,6 +124,49 @@ export async function showReloadRequiredConfirm({ world = true } = {}) {
   }
   window.location.reload();
   return true;
+}
+
+/**
+ * Shared onChange for settings registered with `requiresReload: true`.
+ * Menu saves wrap writes in `withSettingsReloadBatch` so this prompt runs once
+ * after the whole save, including multi-key writes.
+ */
+export function handleReloadRequiredSettingChange(_value, _options, userId) {
+  if (reloadBatchDepth > 0) return;
+  // World settings sync to every client. Only the user who saved should see the prompt;
+  // confirming reload already broadcasts `reload` to the rest of the world.
+  if (userId && userId !== game.userId) return;
+  return showReloadRequiredConfirm({ world: true });
+}
+
+/**
+ * Persist a group of settings, then prompt once if any `requiresReload` value changed.
+ * @param {() => (void|Promise<void>)} writeFn
+ * @returns {Promise<boolean>} true when the user confirmed reload
+ */
+export async function withSettingsReloadBatch(writeFn) {
+  const isRootBatch = reloadBatchDepth === 0;
+  if (isRootBatch) {
+    reloadBatchSnapshot = snapshotRequiresReloadSettings();
+  }
+
+  reloadBatchDepth += 1;
+  try {
+    await writeFn();
+  } catch (error) {
+    if (isRootBatch) reloadBatchSnapshot = null;
+    throw error;
+  } finally {
+    reloadBatchDepth -= 1;
+  }
+
+  if (!isRootBatch) return false;
+
+  const snapshot = reloadBatchSnapshot;
+  reloadBatchSnapshot = null;
+
+  if (!requiresReloadSettingsChanged(snapshot)) return false;
+  return showReloadRequiredConfirm({ world: true });
 }
 
 export function showSettingsConfirm({ title, content, yes, no, defaultYes = false }) {

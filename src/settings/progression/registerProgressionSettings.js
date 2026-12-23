@@ -1,6 +1,7 @@
 import { MODULE_ID } from '~/src/helpers/constants';
 import ProgressionSettingsButton from './ProgressionSettingsButton';
 import { DEFAULT_CHARACTER_CREATION_TAB_ORDER } from '~/src/helpers/characterCreationTabOrder';
+import { handleReloadRequiredSettingChange } from '../confirmationHelpers';
 
 export function registerProgressionSettings() {
   // Register the menu for the settings app
@@ -39,6 +40,8 @@ export function registerProgressionSettings() {
     config: false,
     default: true,
     type: Boolean,
+    requiresReload: true,
+    onChange: handleReloadRequiredSettingChange,
   });
 
   game.settings.register(MODULE_ID, 'disableAdvancementCapture', {

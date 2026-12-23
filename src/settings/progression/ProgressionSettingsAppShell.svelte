@@ -155,6 +155,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
     getHitPointAdvancementMode,
     setHitPointAdvancementMode,
   } from '~/src/helpers/hitPointAdvancementMode';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -220,17 +221,19 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   async function saveSettings() {
     try {
       const normalizedTabOrder = normalizeCharacterCreationTabOrder(characterCreationTabOrder);
-      await game.settings.set(MODULE_ID, 'enableLevelUp', enableLevelUp);
-      await game.settings.set(MODULE_ID, 'milestoneLeveling', milestoneLeveling);
-      await game.settings.set(MODULE_ID, 'forceDnd5eLevelUpAutomation', forceDnd5eLevelUpAutomation);
-      await game.settings.set(MODULE_ID, 'disableAdvancementCapture', disableAdvancementCapture);
-      await game.settings.set(MODULE_ID, 'autoSkipNonChoiceAdvancements', autoSkipNonChoiceAdvancements);
-      await game.settings.set(MODULE_ID, 'autoSkipNextButtonFlashMs', autoSkipNextButtonFlashMs);
-      await game.settings.set(MODULE_ID, 'playerAdvancementSelectionGuardrails', playerAdvancementSelectionGuardrails);
-      await setHitPointAdvancementMode(hitPointAdvancementMode);
-      await game.settings.set(MODULE_ID, 'advancementCaptureTimerThreshold', advancementCaptureTimerThreshold);
-      await game.settings.set(MODULE_ID, 'enableCustomFeatSelector', enableCustomFeatSelector);
-      await game.settings.set(MODULE_ID, 'characterCreationTabOrder', normalizedTabOrder);
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'enableLevelUp', enableLevelUp);
+        await game.settings.set(MODULE_ID, 'milestoneLeveling', milestoneLeveling);
+        await game.settings.set(MODULE_ID, 'forceDnd5eLevelUpAutomation', forceDnd5eLevelUpAutomation);
+        await game.settings.set(MODULE_ID, 'disableAdvancementCapture', disableAdvancementCapture);
+        await game.settings.set(MODULE_ID, 'autoSkipNonChoiceAdvancements', autoSkipNonChoiceAdvancements);
+        await game.settings.set(MODULE_ID, 'autoSkipNextButtonFlashMs', autoSkipNextButtonFlashMs);
+        await game.settings.set(MODULE_ID, 'playerAdvancementSelectionGuardrails', playerAdvancementSelectionGuardrails);
+        await setHitPointAdvancementMode(hitPointAdvancementMode);
+        await game.settings.set(MODULE_ID, 'advancementCaptureTimerThreshold', advancementCaptureTimerThreshold);
+        await game.settings.set(MODULE_ID, 'enableCustomFeatSelector', enableCustomFeatSelector);
+        await game.settings.set(MODULE_ID, 'characterCreationTabOrder', normalizedTabOrder);
+      });
 
       refreshOpenActorSheets();
       ui.notifications.info('Progression settings saved successfully');

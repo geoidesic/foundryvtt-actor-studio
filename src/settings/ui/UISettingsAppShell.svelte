@@ -126,6 +126,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -145,24 +146,26 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'windowX', windowX);
-      await game.settings.set(MODULE_ID, 'windowY', windowY);
-      await game.settings.set(MODULE_ID, 'showButtonInSideBar', showButtonInSideBar);
-      await game.settings.set(MODULE_ID, 'keepActorStudioOnTop', keepActorStudioOnTop);
-      await game.settings.set(MODULE_ID, 'experimentalCharacterNameStyling', experimentalCharacterNameStyling);
-      await game.settings.set(MODULE_ID, 'illuminatedDescription', illuminatedDescription);
-      await game.settings.set(MODULE_ID, 'illuminatedWidth', illuminatedWidth);
-      await game.settings.set(MODULE_ID, 'illuminatedHeight', illuminatedHeight);
-      await game.settings.set(
-        MODULE_ID,
-        'showLevelPreviewDropdown',
-        showLevelPreviewDropdown,
-      );
-      await game.settings.set(
-        MODULE_ID,
-        'collapseDefaultDescriptionSections',
-        collapseDefaultDescriptionSections,
-      );
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'windowX', windowX);
+        await game.settings.set(MODULE_ID, 'windowY', windowY);
+        await game.settings.set(MODULE_ID, 'showButtonInSideBar', showButtonInSideBar);
+        await game.settings.set(MODULE_ID, 'keepActorStudioOnTop', keepActorStudioOnTop);
+        await game.settings.set(MODULE_ID, 'experimentalCharacterNameStyling', experimentalCharacterNameStyling);
+        await game.settings.set(MODULE_ID, 'illuminatedDescription', illuminatedDescription);
+        await game.settings.set(MODULE_ID, 'illuminatedWidth', illuminatedWidth);
+        await game.settings.set(MODULE_ID, 'illuminatedHeight', illuminatedHeight);
+        await game.settings.set(
+          MODULE_ID,
+          'showLevelPreviewDropdown',
+          showLevelPreviewDropdown,
+        );
+        await game.settings.set(
+          MODULE_ID,
+          'collapseDefaultDescriptionSections',
+          collapseDefaultDescriptionSections,
+        );
+      });
 
       ui.notifications.info('UI settings saved successfully');
       application.close();

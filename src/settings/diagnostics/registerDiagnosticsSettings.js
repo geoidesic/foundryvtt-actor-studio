@@ -1,6 +1,6 @@
 import { MODULE_ID } from '~/src/helpers/constants';
 import DiagnosticsSettingsButton from './DiagnosticsSettingsButton';
-import { showReloadRequiredConfirm } from '../confirmationHelpers';
+import { handleReloadRequiredSettingChange } from '../confirmationHelpers';
 
 export function registerDiagnosticsSettings() {
   // Register the menu for the settings app
@@ -22,9 +22,7 @@ export function registerDiagnosticsSettings() {
     default: false,
     type: Boolean,
     requiresReload: true,
-    onChange: () => {
-      return showReloadRequiredConfirm({ world: true });
-    }
+    onChange: handleReloadRequiredSettingChange,
   });
 
   game.settings.register(MODULE_ID, 'debug.hooks', {
@@ -35,6 +33,7 @@ export function registerDiagnosticsSettings() {
     default: false,
     requiresReload: true,
     type: Boolean,
+    onChange: handleReloadRequiredSettingChange,
   });
 
   // Test timeout settings — only register when Quench is active

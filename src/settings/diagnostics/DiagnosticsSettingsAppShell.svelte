@@ -150,6 +150,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -196,20 +197,22 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'debug', debug);
-      await game.settings.set(MODULE_ID, 'debug.hooks', debugHooks);
-      if (quenchActive) {
-        await game.settings.set(MODULE_ID, 'testTimeoutUiInteraction', toPositiveInt(uiInteraction, TIMEOUT_DEFAULTS.uiInteraction));
-        await game.settings.set(MODULE_ID, 'testTimeoutUiStateChange', toPositiveInt(uiStateChange, TIMEOUT_DEFAULTS.uiStateChange));
-        await game.settings.set(MODULE_ID, 'testTimeoutSpellUiLoad', toPositiveInt(spellUiLoad, TIMEOUT_DEFAULTS.spellUiLoad));
-        await game.settings.set(MODULE_ID, 'testTimeoutSpellWorkflow', toPositiveInt(spellWorkflow, TIMEOUT_DEFAULTS.spellWorkflow));
-        await game.settings.set(MODULE_ID, 'testTimeoutAppClosure', toPositiveInt(appClosure, TIMEOUT_DEFAULTS.appClosure));
-        await game.settings.set(MODULE_ID, 'testTimeoutAppLifecycleComplete', toPositiveInt(appLifecycleComplete, TIMEOUT_DEFAULTS.appLifecycleComplete));
-        await game.settings.set(MODULE_ID, 'testTimeoutAdvancementProcessing', toPositiveInt(advancementProcessing, TIMEOUT_DEFAULTS.advancementProcessing));
-        await game.settings.set(MODULE_ID, 'testTimeoutAdvancementPostLevel', toPositiveInt(advancementPostLevel, TIMEOUT_DEFAULTS.advancementPostLevel));
-        await game.settings.set(MODULE_ID, 'testTimeoutActorDataUpdate', toPositiveInt(actorDataUpdate, TIMEOUT_DEFAULTS.actorDataUpdate));
-        await game.settings.set(MODULE_ID, 'testIntervalPolling', toPositiveInt(pollingInterval, TIMEOUT_DEFAULTS.pollingInterval));
-      }
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'debug', debug);
+        await game.settings.set(MODULE_ID, 'debug.hooks', debugHooks);
+        if (quenchActive) {
+          await game.settings.set(MODULE_ID, 'testTimeoutUiInteraction', toPositiveInt(uiInteraction, TIMEOUT_DEFAULTS.uiInteraction));
+          await game.settings.set(MODULE_ID, 'testTimeoutUiStateChange', toPositiveInt(uiStateChange, TIMEOUT_DEFAULTS.uiStateChange));
+          await game.settings.set(MODULE_ID, 'testTimeoutSpellUiLoad', toPositiveInt(spellUiLoad, TIMEOUT_DEFAULTS.spellUiLoad));
+          await game.settings.set(MODULE_ID, 'testTimeoutSpellWorkflow', toPositiveInt(spellWorkflow, TIMEOUT_DEFAULTS.spellWorkflow));
+          await game.settings.set(MODULE_ID, 'testTimeoutAppClosure', toPositiveInt(appClosure, TIMEOUT_DEFAULTS.appClosure));
+          await game.settings.set(MODULE_ID, 'testTimeoutAppLifecycleComplete', toPositiveInt(appLifecycleComplete, TIMEOUT_DEFAULTS.appLifecycleComplete));
+          await game.settings.set(MODULE_ID, 'testTimeoutAdvancementProcessing', toPositiveInt(advancementProcessing, TIMEOUT_DEFAULTS.advancementProcessing));
+          await game.settings.set(MODULE_ID, 'testTimeoutAdvancementPostLevel', toPositiveInt(advancementPostLevel, TIMEOUT_DEFAULTS.advancementPostLevel));
+          await game.settings.set(MODULE_ID, 'testTimeoutActorDataUpdate', toPositiveInt(actorDataUpdate, TIMEOUT_DEFAULTS.actorDataUpdate));
+          await game.settings.set(MODULE_ID, 'testIntervalPolling', toPositiveInt(pollingInterval, TIMEOUT_DEFAULTS.pollingInterval));
+        }
+      });
 
       ui.notifications.info('Diagnostics settings saved successfully');
       application.close();

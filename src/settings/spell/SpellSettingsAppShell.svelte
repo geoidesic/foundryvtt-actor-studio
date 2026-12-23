@@ -44,6 +44,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
   import SpellListManagerButton from '../SpellListManagerButton';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -54,8 +55,10 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'enableSpellSelection', enableSpellSelection);
-      await game.settings.set(MODULE_ID, 'enableCustomSpellListFiltering', enableCustomSpellListFiltering);
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'enableSpellSelection', enableSpellSelection);
+        await game.settings.set(MODULE_ID, 'enableCustomSpellListFiltering', enableCustomSpellListFiltering);
+      });
 
       ui.notifications.info(game.i18n.localize('GAS.Notification.SettingsSaved'));
       application.close();

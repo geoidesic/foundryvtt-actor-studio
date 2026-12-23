@@ -55,7 +55,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 <script>
   import { getContext } from 'svelte';
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
-  import { showReloadRequiredConfirm } from '../confirmationHelpers';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
 
@@ -71,20 +71,15 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'defaultGoldDice', defaultGoldDice);
-      await game.settings.set(MODULE_ID, 'enableEquipmentSelection', enableEquipmentSelection);
-      await game.settings.set(MODULE_ID, 'enableEquipmentPurchase', enableEquipmentPurchase);
-      await game.settings.set(MODULE_ID, 'filterOutUnaffordables', filterOutUnaffordables);
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'defaultGoldDice', defaultGoldDice);
+        await game.settings.set(MODULE_ID, 'enableEquipmentSelection', enableEquipmentSelection);
+        await game.settings.set(MODULE_ID, 'enableEquipmentPurchase', enableEquipmentPurchase);
+        await game.settings.set(MODULE_ID, 'filterOutUnaffordables', filterOutUnaffordables);
+      });
 
       ui.notifications.info('Equipment settings saved successfully');
-      
-      const result = await showReloadRequiredConfirm({ world: true });
-
-      if (result) {
-        window.location.reload();
-      } else {
-        application.close();
-      }
+      application.close();
     } catch (error) {
       console.error('Error saving equipment settings:', error);
       ui.notifications.error('Failed to save equipment settings');

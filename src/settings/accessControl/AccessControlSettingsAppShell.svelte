@@ -44,6 +44,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -56,9 +57,11 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'disableOtherActorCreationOptionsForPlayers', disableOtherActorCreationOptionsForPlayers);
-      await game.settings.set(MODULE_ID, 'nonGmsCanOnlyCreatePCs', nonGmsCanOnlyCreatePCs);
-      await game.settings.set(MODULE_ID, 'allowCustomBackgroundCreation', allowCustomBackgroundCreation);
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'disableOtherActorCreationOptionsForPlayers', disableOtherActorCreationOptionsForPlayers);
+        await game.settings.set(MODULE_ID, 'nonGmsCanOnlyCreatePCs', nonGmsCanOnlyCreatePCs);
+        await game.settings.set(MODULE_ID, 'allowCustomBackgroundCreation', allowCustomBackgroundCreation);
+      });
 
       ui.notifications.info('Access control settings saved successfully');
       application.close();

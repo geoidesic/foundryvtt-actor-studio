@@ -1,7 +1,7 @@
 import CompendiumSourcesButton from './CompendiumSourcesButton';
 import DonationTrackerSettingsButton from './DonationTrackerSettingsButton';
 import { MODULE_ID, DEFAULT_SOURCES } from '../helpers/constants';
-import { showReloadRequiredConfirm, showSettingsConfirm } from './confirmationHelpers';
+import { handleReloadRequiredSettingChange, showSettingsConfirm } from './confirmationHelpers';
 
 // Import domain-specific settings modules
 import { registerAbilityScoresSettings } from './abilityScores/registerAbilityScoresSettings';
@@ -66,9 +66,8 @@ function sourcesConfiguration() {
     config: false,
     type: Object,
     default: DEFAULT_SOURCES,
-    onChange: () => {
-      return showReloadRequiredConfirm({ world: true });
-    }
+    requiresReload: true,
+    onChange: handleReloadRequiredSettingChange,
   });
   // Define a settings submenu which handles advanced configuration needs
   game.settings.registerMenu(MODULE_ID, 'compendiumSources', {

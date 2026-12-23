@@ -99,6 +99,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -116,14 +117,16 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'allowManualInput', allowManualInput);
-      await game.settings.set(MODULE_ID, 'allowStandardArray', allowStandardArray);
-      await game.settings.set(MODULE_ID, 'standardArray', standardArray);
-      await game.settings.set(MODULE_ID, 'allowPointBuy', allowPointBuy);
-      await game.settings.set(MODULE_ID, 'pointBuyLimit', pointBuyLimit);
-      await game.settings.set(MODULE_ID, 'allowRolling', allowRolling);
-      await game.settings.set(MODULE_ID, 'abiiltyRollFormula', abilityRollFormula);
-      await game.settings.set(MODULE_ID, 'allowAbilityRollScoresToBeMoved', allowAbilityRollScoresToBeMoved);
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'allowManualInput', allowManualInput);
+        await game.settings.set(MODULE_ID, 'allowStandardArray', allowStandardArray);
+        await game.settings.set(MODULE_ID, 'standardArray', standardArray);
+        await game.settings.set(MODULE_ID, 'allowPointBuy', allowPointBuy);
+        await game.settings.set(MODULE_ID, 'pointBuyLimit', pointBuyLimit);
+        await game.settings.set(MODULE_ID, 'allowRolling', allowRolling);
+        await game.settings.set(MODULE_ID, 'abiiltyRollFormula', abilityRollFormula);
+        await game.settings.set(MODULE_ID, 'allowAbilityRollScoresToBeMoved', allowAbilityRollScoresToBeMoved);
+      });
 
       ui.notifications.info(game.i18n.localize('GAS.Notification.SettingsSaved'));
       application.close();

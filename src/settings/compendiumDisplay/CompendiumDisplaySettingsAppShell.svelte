@@ -35,6 +35,7 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { safeGetSetting } from '~/src/helpers/Utility';
+  import { withSettingsReloadBatch } from '../confirmationHelpers';
 
   export let elementRoot;
 
@@ -46,8 +47,10 @@ TJSApplicationShell(bind:elementRoot="{elementRoot}")
 
   async function saveSettings() {
     try {
-      await game.settings.set(MODULE_ID, 'filterPackSourcesAppropriatelyByName', filterPackSourcesAppropriatelyByName);
-      await game.settings.set(MODULE_ID, 'showPackLabelInSelect', showPackLabelInSelect);
+      await withSettingsReloadBatch(async () => {
+        await game.settings.set(MODULE_ID, 'filterPackSourcesAppropriatelyByName', filterPackSourcesAppropriatelyByName);
+        await game.settings.set(MODULE_ID, 'showPackLabelInSelect', showPackLabelInSelect);
+      });
 
       ui.notifications.info('Compendium display settings saved successfully');
       application.close();

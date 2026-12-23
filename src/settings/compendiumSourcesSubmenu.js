@@ -1,5 +1,6 @@
 import { DEFAULT_SOURCES, LOG_PREFIX, MODULE_ID } from '../helpers/constants';
 import { safeGetSetting, packIndexHasDocumentType, getDndRulesVersion, sanitizeCompendiumSourcesSettings } from '~/src/helpers/Utility';
+import { withSettingsReloadBatch } from './confirmationHelpers';
 
 export default class CompendiumSourcesSubmenu extends FormApplication {
   constructor() {
@@ -59,7 +60,9 @@ export default class CompendiumSourcesSubmenu extends FormApplication {
   _updateObject(event, formData) {
     console.info(`${LOG_PREFIX} | Saving compendia sources:`);
     console.info(formData);
-    return game.settings.set(MODULE_ID, 'compendiumSources', formData);
+    return withSettingsReloadBatch(async () => {
+      await game.settings.set(MODULE_ID, 'compendiumSources', formData);
+    });
   }
 
   _getSubmitData(updateData) {

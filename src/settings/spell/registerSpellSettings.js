@@ -1,6 +1,7 @@
 import { MODULE_ID } from '~/src/helpers/constants';
 import SpellSettingsButton from './SpellSettingsButton';
 import SpellListManagerButton from '../SpellListManagerButton';
+import { handleReloadRequiredSettingChange } from '../confirmationHelpers';
 
 export function registerSpellSettings() {
   game.settings.registerMenu(MODULE_ID, 'spellSettings', {
@@ -38,6 +39,8 @@ export function registerSpellSettings() {
     config: false,
     type: Object,
     default: [],
+    requiresReload: true,
+    onChange: handleReloadRequiredSettingChange,
   });
 
 }

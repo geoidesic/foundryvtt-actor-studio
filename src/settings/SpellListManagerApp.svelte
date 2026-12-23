@@ -6,6 +6,7 @@
   import { TJSApplicationShell } from '@typhonjs-fvtt/runtime/svelte/component/application';
   import { MODULE_ID } from '~/src/helpers/constants';
   import { localize, getDndRulesVersion } from '~/src/helpers/Utility';
+  import { withSettingsReloadBatch } from './confirmationHelpers';
 
   export let elementRoot;
 
@@ -70,7 +71,9 @@
   }
 
   async function saveLists() {
-    await game.settings.set(MODULE_ID, 'customSpellLists', spellLists);
+    await withSettingsReloadBatch(async () => {
+      await game.settings.set(MODULE_ID, 'customSpellLists', spellLists);
+    });
     ui.notifications.info(localize('SpellListManager.SavedNotification'));
   }
 
