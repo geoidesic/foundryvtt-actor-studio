@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  getSpellLimitsForClassLevel,
-  maxSpellLevelForProgression,
-  resolveMaxSpellLevelForClassSelection
-} from '~/src/helpers/spellProgression';
+import { getSpellLimitsForClassLevel } from '~/src/helpers/spellProgression';
 
 vi.unmock('svelte/store');
 
@@ -11,6 +7,9 @@ vi.unmock('svelte/store');
  * #331: dnd5e Artificer uses spellcasting.progression "artificer".
  * That value was unhandled, so level-up treated max spell level as 0
  * and skipped the Spells tab except when a new cantrip was gained.
+ *
+ * These assertions use APIs that existed before the fix so the suite
+ * fails on the original bug rather than on missing helper exports.
  */
 describe('#331 Artificer spell progression', () => {
   const artificerClass = {
@@ -21,45 +20,49 @@ describe('#331 Artificer spell progression', () => {
       levels: 4,
       spellcasting: { progression: 'artificer', ability: 'int' },
       advancement: [
-        { type: 'ScaleValue', title: 'Cantrips Known', level: 1, value: 2 }
+        { type: 'ScaleValue', title: 'Cantrips Known', level: 1, value: 2 },
+        {
+          type: 'ScaleValue',
+          title: 'Spells Known',
+          level: 1,
+          configuration: {
+            scale: {
+              '1': { value: 'All' },
+              '4': { value: 'All' },
+              '5': { value: 'All' }
+            }
+          }
+        }
       ]
     }
   };
 
-  it('treats progression "artificer" as a round-up half caster in 2014', () => {
-    expect(maxSpellLevelForProgression('artificer', 1, { rulesVersion: '2014' })).toBe(1);
-    expect(maxSpellLevelForProgression('artificer', 4, { rulesVersion: '2014' })).toBe(1);
-    expect(maxSpellLevelForProgression('artificer', 5, { rulesVersion: '2014' })).toBe(2);
-    expect(maxSpellLevelForProgression('half', 1, { rulesVersion: '2014', classIdentifier: 'paladin' })).toBe(0);
+  async function loadLevelUpFsm() {
+    global.window = globalThis;
+    window.GAS = {
+      log: { d: vi.fn(), p: vi.fn(), e: vi.fn(), w: vi.fn(), g: vi.fn() },
+      dnd5eRules: '2014'
+    };
+    const { levelUpFSMContext } = await import('~/src/helpers/LevelUpStateMachine.js');
+    return levelUpFSMContext;
+  }
+
+  it('treats progression "artificer" as a round-up half caster in 2014', async () => {
+    const fsm = await loadLevelUpFsm();
+    expect(fsm._getMaxSpellLevelForProgression(1, 'artificer', 'artificer')).toBe(1);
+    expect(fsm._getMaxSpellLevelForProgression(4, 'artificer', 'artificer')).toBe(1);
+    expect(fsm._getMaxSpellLevelForProgression(5, 'artificer', 'artificer')).toBe(2);
   });
 
-  it('resolves Artificer class items with progression "artificer"', () => {
-    const atFour = resolveMaxSpellLevelForClassSelection({
-      classDoc: artificerClass,
-      classIdentifier: 'artificer',
-      classLevel: 4,
-      rulesVersion: '2014'
-    });
-    const atFive = resolveMaxSpellLevelForClassSelection({
-      classDoc: { ...artificerClass, system: { ...artificerClass.system, levels: 5 } },
-      classIdentifier: 'Artificer',
-      classLevel: 5,
-      rulesVersion: '2014'
-    });
-
-    expect(atFour).toEqual({ progression: 'artificer', maxSpellLevel: 1 });
-    expect(atFive).toEqual({ progression: 'artificer', maxSpellLevel: 2 });
+  it('gives a level 1 Artificer 1st-level spells when progression is omitted', async () => {
+    const fsm = await loadLevelUpFsm();
+    expect(fsm._getMaxSpellLevelForProgression(1, '', 'artificer')).toBe(1);
+    expect(fsm._getMaxSpellLevelForProgression(5, '', 'artificer')).toBe(2);
   });
 
-  it('uses Artificer identifier fallback when the class item omits progression', () => {
-    const result = resolveMaxSpellLevelForClassSelection({
-      classDoc: { name: 'Artificer', system: { identifier: 'artificer', levels: 1 } },
-      classIdentifier: 'Artificer',
-      classLevel: 1,
-      rulesVersion: '2014'
-    });
-
-    expect(result).toEqual({ progression: 'artificer', maxSpellLevel: 1 });
+  it('does not treat 2014 Paladin as an Artificer', async () => {
+    const fsm = await loadLevelUpFsm();
+    expect(fsm._getMaxSpellLevelForProgression(1, 'half', 'paladin')).toBe(0);
   });
 
   it('treats Artificer as an all-spells prepared caster in the fallback table', () => {
@@ -132,6 +135,9 @@ describe('#331 Artificer spell progression', () => {
         items: [artificerClass],
         system: {
           details: { level: 4 },
+          spellcasting: {
+            artificer: { progression: 'artificer' }
+          },
           spells: {
             spell1: { value: 3, max: 3 }
           }
@@ -146,17 +152,5 @@ describe('#331 Artificer spell progression', () => {
       expect(progress.hasAllSpells).toBe(true);
       expect(progress.noUpdatesNeeded).toBe(false);
     });
-  });
-
-  it('reports a new Artificer spell tier at level 5 for the level-up FSM', async () => {
-    global.window = globalThis;
-    window.GAS = {
-      log: { d: vi.fn(), p: vi.fn(), e: vi.fn(), w: vi.fn(), g: vi.fn() },
-      dnd5eRules: '2014'
-    };
-
-    const { levelUpFSMContext } = await import('~/src/helpers/LevelUpStateMachine.js');
-    expect(levelUpFSMContext._getMaxSpellLevelForProgression(4, 'artificer', 'artificer')).toBe(1);
-    expect(levelUpFSMContext._getMaxSpellLevelForProgression(5, 'artificer', 'artificer')).toBe(2);
   });
 });
