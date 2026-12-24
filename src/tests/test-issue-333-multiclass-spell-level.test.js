@@ -154,4 +154,35 @@ describe('#333 multiclass caster spell level uses class level', () => {
 
     expect(get(spellModule.maxSpellLevel)).toBe(2);
   });
+
+  it('offers only 1st-level Cleric spells when Wizard 2 / Cleric 1 levels Cleric to 2', async () => {
+    const { get } = await vi.importActual('svelte/store');
+    const wizard = {
+      type: 'class',
+      name: 'Wizard',
+      system: { identifier: 'wizard', levels: 2, spellcasting: { progression: 'full' } },
+    };
+    const cleric = {
+      type: 'class',
+      name: 'Cleric',
+      system: { identifier: 'cleric', levels: 2, spellcasting: { progression: 'full' } },
+    };
+    stores.levelUpClassObject.set(cleric);
+    stores.characterClass.set(cleric);
+    stores.newLevelValueForExistingClass.set(2);
+    spellModule.currentCharacter.set({
+      name: 'Wizard Cleric',
+      items: [wizard, cleric],
+      classes: { wizard, cleric },
+      system: {
+        details: { level: 4 },
+        spells: {
+          spell1: { value: 4, max: 4 },
+          spell2: { value: 3, max: 3 },
+        },
+      },
+    });
+
+    expect(get(spellModule.maxSpellLevel)).toBe(1);
+  });
 });
