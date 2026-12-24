@@ -24,7 +24,9 @@ import DTPlugin from '~/src/plugins/donation-tracker';
 import {
   getSpellLimitsForClassLevel,
   getSpellDeltaForClassLevel,
-  resolveMaxSpellLevelForClassSelection
+  resolveMaxSpellLevelForClassSelection,
+  selectionClassLevelForSpells,
+  maxSpellLevelForProgression,
 } from '~/src/helpers/spellProgression';
 
 // Import spellsKnown data for determining spell limits
@@ -191,22 +193,6 @@ export const isSpellcaster = derived(
   }
 );
 
-function warlockSpellLevelForClassLevel(classLevel) {
-  const level = Number(classLevel) || 0;
-  if (level >= 9) return 5;
-  if (level >= 7) return 4;
-  if (level >= 5) return 3;
-  if (level >= 3) return 2;
-  if (level >= 1) return 1;
-  return 0;
-}
-
-function classSpellcastingProgression(classDoc) {
-  return classDoc?.system?.spellcasting?.progression
-    || classDoc?.spellcasting?.progression
-    || null;
-}
-
 function classIdentifierOf(classDoc) {
   return String(
     classDoc?.system?.identifier
@@ -216,129 +202,95 @@ function classIdentifierOf(classDoc) {
   ).toLowerCase();
 }
 
-function actorClassItems(actor) {
-  const items = actor?.items;
-  if (!items) return [];
-  if (Array.isArray(items)) return items;
-  if (Array.isArray(items.contents)) return items.contents;
-  try { return Array.from(items); } catch (_) { return []; }
+function maxSpellLevelFromActorSlots(actorData) {
+  let hasPactMagic = false;
+  let maxLevel = 0;
+
+  if (actorData.spells) {
+    Object.keys(actorData.spells).forEach(slotKey => {
+      const slotData = actorData.spells[slotKey];
+
+      if (slotKey.startsWith('spell') && slotData) {
+        const slotLevel = parseInt(slotKey.replace('spell', ''));
+        if (slotLevel > maxLevel && slotData.max > 0) {
+          maxLevel = slotLevel;
+        }
+      }
+
+      if (slotKey === 'pact' && slotData && slotData.max > 0) {
+        hasPactMagic = true;
+      }
+    });
+  }
+
+  if (maxLevel > 0) return { maxLevel, hasPactMagic };
+
+  if (actorData.spellcasting) {
+    Object.values(actorData.spellcasting).forEach(spellcastingData => {
+      if (!spellcastingData?.slots) return;
+      Object.keys(spellcastingData.slots).forEach(slot => {
+        if (slot.startsWith('spell')) {
+          const slotLevel = parseInt(slot.replace('spell', ''));
+          if (slotLevel > maxLevel && spellcastingData.slots[slot].max > 0) {
+            maxLevel = slotLevel;
+          }
+        }
+        if (slot === 'pact' && spellcastingData.slots[slot].max > 0) {
+          hasPactMagic = true;
+        }
+      });
+    });
+  }
+
+  return { maxLevel, hasPactMagic };
 }
 
-function warlockClassLevel(actor, classDoc, levelUpClassLevel) {
-  if (Number(levelUpClassLevel) > 0) return Number(levelUpClassLevel);
-  const identifier = classIdentifierOf(classDoc) || 'warlock';
-  const match = actorClassItems(actor).find((item) =>
-    item?.type === 'class' && classIdentifierOf(item) === identifier
-  );
-  return Number(match?.system?.levels || classDoc?.system?.levels || actor?.system?.details?.level || 0) || 0;
-}
-
-// Derived store to get maximum spell level character can cast
+// Derived store to get maximum spell level the selected class can learn
 export const maxSpellLevel = derived(
-  [currentCharacter, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, characterClass],
-  ([$currentCharacter, $isLevelUp, $newLevelValueForExistingClass, $levelUpClassObject, $characterClass]) => {
+  [currentCharacter, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, characterClass, characterSubClass],
+  ([$currentCharacter, $isLevelUp, $newLevelValueForExistingClass, $levelUpClassObject, $characterClass, $characterSubClass]) => {
     if (!$currentCharacter) return 0;
 
     const actorData = $currentCharacter.system || $currentCharacter.data?.data;
     if (!actorData) return 0;
 
     const selectionClass = ($isLevelUp && $levelUpClassObject) ? $levelUpClassObject : $characterClass;
-    if (classSpellcastingProgression(selectionClass) === 'pact') {
-      const classLevel = warlockClassLevel(
-        $currentCharacter,
-        selectionClass,
-        $isLevelUp ? $newLevelValueForExistingClass : null
-      );
-      const pactLevel = warlockSpellLevelForClassLevel(classLevel);
+    const classLevel = selectionClassLevelForSpells({
+      actor: $currentCharacter,
+      classDoc: selectionClass,
+      isLevelUp: $isLevelUp,
+      newLevelValue: $isLevelUp ? $newLevelValueForExistingClass : null
+    });
+    const rulesVersion = window.GAS?.dnd5eRules || '2014';
+    const classMax = resolveMaxSpellLevelForClassSelection({
+      classDoc: selectionClass,
+      subclassDoc: $characterSubClass,
+      classIdentifier: classIdentifierOf(selectionClass),
+      classLevel,
+      rulesVersion,
+      actor: $currentCharacter
+    });
+
+    if (classMax.progression && classMax.progression !== 'none') {
+      window.GAS.log.d('[SPELLS] maxSpellLevel from class level:', classMax.maxSpellLevel, {
+        classLevel,
+        progression: classMax.progression
+      });
+      return classMax.maxSpellLevel;
+    }
+
+    // Unknown custom class: fall back to actor slots / pact magic.
+    const slotInfo = maxSpellLevelFromActorSlots(actorData);
+    if (slotInfo.maxLevel > 0) {
+      window.GAS.log.d('[SPELLS] maxSpellLevel from actor slots:', slotInfo.maxLevel);
+      return slotInfo.maxLevel;
+    }
+
+    if (slotInfo.hasPactMagic) {
+      const pactLevel = maxSpellLevelForProgression('pact', classLevel);
       if (pactLevel > 0) {
-        window.GAS.log.d('[SPELLS] maxSpellLevel from pact class level:', pactLevel, 'class level:', classLevel);
+        window.GAS.log.d('[SPELLS] maxSpellLevel from warlock pact magic calculation:', pactLevel, 'at class level:', classLevel);
         return pactLevel;
-      }
-    }
-
-    let hasPactMagic = false;
-
-    // Method 1: Check actor.system.spells (D&D 5e standard structure)
-    if (actorData.spells) {
-      let maxLevel = 0;
-      Object.keys(actorData.spells).forEach(slotKey => {
-        const slotData = actorData.spells[slotKey];
-        
-        // Handle regular spell slots (spell1, spell2, etc.)
-        if (slotKey.startsWith('spell') && slotData) {
-          const slotLevel = parseInt(slotKey.replace('spell', ''));
-          // Check if this spell level has any available slots
-          if (slotLevel > maxLevel && slotData.max > 0) {
-            maxLevel = slotLevel;
-          }
-        }
-        
-        // Handle warlock pact magic slots (pact)
-        if (slotKey === 'pact' && slotData && slotData.max > 0) {
-          hasPactMagic = true;
-        }
-      });
-      
-      if (maxLevel > 0) {
-        window.GAS.log.d('[SPELLS] maxSpellLevel from actor.system.spells:', maxLevel);
-        return maxLevel;
-      }
-    }
-
-    // Method 2: Fallback to old spellcasting structure
-    if (actorData.spellcasting) {
-      let maxLevel = 0;
-      Object.values(actorData.spellcasting).forEach(spellcastingData => {
-        if (spellcastingData.slots) {
-          Object.keys(spellcastingData.slots).forEach(slot => {
-            // Handle regular spell slots
-            if (slot.startsWith('spell')) {
-              const slotLevel = parseInt(slot.replace('spell', ''));
-              if (slotLevel > maxLevel && spellcastingData.slots[slot].max > 0) {
-                maxLevel = slotLevel;
-              }
-            }
-            // Handle pact magic
-            if (slot === 'pact' && spellcastingData.slots[slot].max > 0) {
-              hasPactMagic = true;
-            }
-          });
-        }
-      });
-      
-      if (maxLevel > 0) {
-        window.GAS.log.d('[SPELLS] maxSpellLevel from actor.system.spellcasting:', maxLevel);
-        return maxLevel;
-      }
-    }
-
-    // Method 3: If we found pact magic, calculate warlock spell level from class level
-    if (hasPactMagic) {
-      // Get the character's level
-      let characterLevel = 1;
-      if (actorData.details?.level) {
-        characterLevel = actorData.details.level;
-      } else if ($isLevelUp && $newLevelValueForExistingClass) {
-        characterLevel = $newLevelValueForExistingClass;
-      } else if (actorData.classes) {
-        // Sum up all class levels
-        characterLevel = Object.values(actorData.classes).reduce((total, cls) => {
-          return total + (cls.levels || cls.system?.levels || 0);
-        }, 0);
-      }
-
-      // Warlock spell level progression (2014 rules - standard for Pact Magic)
-      // Based on D&D 5e warlock table: spell levels increase at 3, 5, 7, and 9
-      let warlockSpellLevel = 0;
-      if (characterLevel >= 9) warlockSpellLevel = 5;
-      else if (characterLevel >= 7) warlockSpellLevel = 4;
-      else if (characterLevel >= 5) warlockSpellLevel = 3;
-      else if (characterLevel >= 3) warlockSpellLevel = 2;
-      else if (characterLevel >= 1) warlockSpellLevel = 1;
-
-      if (warlockSpellLevel > 0) {
-        window.GAS.log.d('[SPELLS] maxSpellLevel from warlock pact magic calculation:', warlockSpellLevel, 'at level:', characterLevel);
-        return warlockSpellLevel;
       }
     }
 

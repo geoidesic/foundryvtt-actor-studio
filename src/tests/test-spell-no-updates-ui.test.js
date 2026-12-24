@@ -73,6 +73,7 @@ vi.mock('~/src/helpers/Utility', () => ({
 vi.mock('~/src/stores/index', () => ({
   readOnlyTabs: mockWritable([]),
   characterClass: mockWritable({ name: 'Cleric' }),
+  characterSubClass: mockWritable(null),
   level: mockWritable(4),
   isLevelUp: mockWritable(true),
   newLevelValueForExistingClass: mockWritable(4),

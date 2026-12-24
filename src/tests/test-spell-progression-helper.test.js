@@ -488,18 +488,43 @@ describe('spellProgression helper', () => {
     expect(level2?.spells).toBe(3);
   });
 
-  it('treats Artificer progression as a round-up half caster', () => {
+  it('uses class level, not combined slots, for max learnable spell level', () => {
+    expect(maxSpellLevelForProgression('full', 2, { rulesVersion: '2014' })).toBe(1);
+    expect(maxSpellLevelForProgression('full', 3, { rulesVersion: '2014' })).toBe(2);
+    expect(maxSpellLevelForProgression('half', 1, { rulesVersion: '2014', classIdentifier: 'paladin' })).toBe(0);
+    expect(maxSpellLevelForProgression('half', 5, { rulesVersion: '2014', classIdentifier: 'paladin' })).toBe(2);
+    expect(maxSpellLevelForProgression('half', 1, { rulesVersion: '2024', classIdentifier: 'paladin' })).toBe(1);
     expect(maxSpellLevelForProgression('artificer', 1, { rulesVersion: '2014' })).toBe(1);
     expect(maxSpellLevelForProgression('artificer', 4, { rulesVersion: '2014' })).toBe(1);
     expect(maxSpellLevelForProgression('artificer', 5, { rulesVersion: '2014' })).toBe(2);
-    expect(resolveMaxSpellLevelForClassSelection({
-      classDoc: {
-        name: 'Artificer',
-        system: { identifier: 'artificer', spellcasting: { progression: 'artificer' } }
-      },
-      classIdentifier: 'artificer',
-      classLevel: 5,
-      rulesVersion: '2014'
-    })).toEqual({ progression: 'artificer', maxSpellLevel: 2 });
+    expect(maxSpellLevelForProgression('third', 7, { rulesVersion: '2014' })).toBe(2);
+    expect(maxSpellLevelForProgression('pact', 3, { rulesVersion: '2014' })).toBe(2);
+  });
+
+  it('keeps Wizard 2 max spell level at 1 even when the actor has 2nd-level slots', () => {
+    const wizard = {
+      name: 'Wizard',
+      system: { identifier: 'wizard', levels: 2, spellcasting: { progression: 'full' } }
+    };
+    const result = resolveMaxSpellLevelForClassSelection({
+      classDoc: wizard,
+      classIdentifier: 'wizard',
+      classLevel: 2,
+      rulesVersion: '2014',
+      actor: {
+        items: [
+          wizard,
+          { type: 'class', name: 'Cleric', system: { identifier: 'cleric', levels: 1, spellcasting: { progression: 'full' } } }
+        ],
+        system: {
+          spells: {
+            spell1: { max: 4 },
+            spell2: { max: 2 }
+          }
+        }
+      }
+    });
+
+    expect(result).toEqual({ progression: 'full', maxSpellLevel: 1 });
   });
 });

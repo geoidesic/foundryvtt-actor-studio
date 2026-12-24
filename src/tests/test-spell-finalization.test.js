@@ -30,6 +30,7 @@ vi.mock('~/src/stores/index', () => ({
   preAdvancementSelections: mockWritable({}),
   dropItemRegistry: { advanceQueue: vi.fn() },
   characterClass: mockWritable({}),
+  characterSubClass: mockWritable(null),
   level: mockWritable(1),
   isLevelUp: mockWritable(false),
   newLevelValueForExistingClass: mockWritable(false),

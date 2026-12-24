@@ -35,6 +35,7 @@ describe('Wizard Level-Up Spell Finalization Bug', () => {
       readOnlyTabs: { update: vi.fn() },
       isLevelUp: { subscribe: vi.fn() },
       characterClass: { subscribe: vi.fn() },
+      characterSubClass: { subscribe: vi.fn() },
       newLevelValueForExistingClass: { subscribe: vi.fn() },
       levelUpClassObject: { subscribe: vi.fn() },
       classUuidForLevelUp: { subscribe: vi.fn() },
