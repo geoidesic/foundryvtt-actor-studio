@@ -31,4 +31,6 @@ Warlock spells are added as Pact Magic. Multiclass Warlocks use Warlock class le
 
 When you level a spellcasting class, Actor Studio can reopen the Spells tab for newly gained cantrips or spells. Complete the same selection steps, then finish any remaining advancements.
 
+Artificers prepare from the full Artificer list and gain a new spell level at 1, 5, 9, 13, and 17 ([#331](https://github.com/geoidesic/foundryvtt-actor-studio/issues/331)).
+
 Spells added by Actor Studio keep their source book and class tags on the character sheet ([#329](https://github.com/geoidesic/foundryvtt-actor-studio/issues/329)).

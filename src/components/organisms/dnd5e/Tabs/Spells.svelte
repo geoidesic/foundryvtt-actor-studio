@@ -28,6 +28,7 @@
     getSpellActivationDisplay,
     getSpellComponentsDisplay
   } from '~/src/helpers/spellLoading';
+  import { resolveMaxSpellLevelForClassSelection } from '~/src/helpers/spellProgression';
   const actor = getContext("#doc");
 
   // Prefer the in-game actor (post-advancement) over #doc, which can lag during creation.
@@ -346,107 +347,16 @@
     return enrichedNames[key];
   }
 
-  // Calculate max spell level based on class and character level
+  // Calculate max spell level based on the class being selected and that class's level.
   function getMaxSpellLevelForClass(level, className, actor = null) {
-    // Get the current D&D rules version
     const rulesVersion = window.GAS?.dnd5eRules || '2014';
-    const is2024Rules = rulesVersion === '2024';
-    
-    // If we have an actor, try to determine spellcasting progression from actor's spellcasting system
-    if (actor) {
-      const actorData = actor.system || actor.data?.data;
-      if (actorData?.spellcasting) {
-        // Check if this is subclass spellcasting (like Eldritch Knight)
-        const spellcastingEntries = Object.values(actorData.spellcasting);
-        for (const entry of spellcastingEntries) {
-          if (entry.progression) {
-            // Use the progression from the actor's spellcasting system
-            return getMaxSpellLevelByProgression(level, entry.progression, is2024Rules);
-          }
-        }
-      }
-    }
-    
-    // Fallback to class-based detection
-    return getMaxSpellLevelByClassName(level, className, is2024Rules);
-  }
-
-  // Helper function to calculate max spell level by progression type
-  function getMaxSpellLevelByProgression(level, progression, is2024Rules) {
-    switch (progression) {
-      case 'full':
-        return Math.min(9, Math.ceil(level / 2));
-      case 'half':
-        if (is2024Rules) {
-          return Math.min(5, Math.ceil(level / 4));
-        } else {
-          return Math.min(5, Math.ceil((level - 1) / 4));
-        }
-      case 'third':
-        return Math.min(4, Math.ceil((level - 2) / 6));
-      case 'pact':
-        // Warlock progression
-        if (level >= 17) return 5;
-        if (level >= 11) return 3;
-        if (level >= 7) return 2;
-        if (level >= 1) return 1;
-        return 0;
-      default:
-        return 0;
-    }
-  }
-
-  // Helper function to calculate max spell level by class name (fallback)
-  function getMaxSpellLevelByClassName(level, className, is2024Rules) {
-    const normalizedClassName = String(className || '')
-      .toLowerCase()
-      .replace(/^dnd5e\.classes\./, '')
-      .trim();
-
-    // Standard D&D 5e spellcasting progression for full casters
-    const fullCasters = ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'];
-    const halfCasters = ['paladin', 'ranger'];
-    const thirdCasters = ['arcane trickster', 'arcane-trickster', 'eldritch knight', 'eldritch-knight', 'trickster'];
-    const warlockProgression = ['warlock'];
-    
-    if (fullCasters.includes(normalizedClassName)) {
-      // Full casters: spell level = Math.ceil(character level / 2), max 9
-      return Math.min(9, Math.ceil(level / 2));
-    } else if (halfCasters.includes(normalizedClassName)) {
-      // Half casters: Different progression for 2014 vs 2024 rules
-      if (is2024Rules) {
-        // 2024 rules: Half casters start spellcasting at level 1
-        return Math.min(5, Math.ceil(level / 4));
-      } else {
-        // 2014 rules: Half casters start spellcasting at level 2
-        return Math.min(5, Math.ceil((level - 1) / 4));
-      }
-    } else if (thirdCasters.includes(normalizedClassName)) {
-      // Third casters: spell level = Math.ceil((character level - 2) / 6), max 4
-      return Math.min(4, Math.ceil((level - 2) / 6));
-    } else if (warlockProgression.includes(normalizedClassName)) {
-      // Warlocks have their own progression based on D&D 5e warlock table
-      // Spell levels increase at 3, 5, 7, and 9
-      if (level >= 9) return 5;
-      if (level >= 7) return 4;
-      if (level >= 5) return 3;
-      if (level >= 3) return 2;
-      if (level >= 1) return 1;
-      return 0;
-    } else if (normalizedClassName === 'artificer') {
-      // Artificers: Different progression for 2014 vs 2024 rules
-      if (is2024Rules) {
-        // 2024 rules: Artificers start spellcasting at level 1
-        return Math.min(5, Math.ceil(level / 4));
-      } else {
-        // 2014 rules: Artificers start spellcasting at level 2
-        if (level < 2) return 0;
-        return Math.min(5, Math.ceil((level - 1) / 4));
-      }
-    }
-    
-    // Non-spellcasting classes
-    return 0;
+    return resolveMaxSpellLevelForClassSelection({
+      classDoc: $isLevelUp ? $levelUpClassObject : $characterClass,
+      classIdentifier: className,
+      classLevel: level,
+      rulesVersion,
+      actor
+    }).maxSpellLevel;
   }
 
   function filterSpellForGrant(spell, grant) {

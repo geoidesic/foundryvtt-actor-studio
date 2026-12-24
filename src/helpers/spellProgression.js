@@ -259,3 +259,202 @@ export function getSpellDeltaForClassLevel({
     hasAllSpells: false
   };
 }
+
+const FULL_CASTERS = new Set(['bard', 'cleric', 'druid', 'sorcerer', 'wizard']);
+const HALF_CASTERS = new Set(['paladin', 'ranger']);
+const THIRD_CASTERS = new Set([
+  'arcane trickster',
+  'arcane-trickster',
+  'arcanetrickster',
+  'eldritch knight',
+  'eldritch-knight',
+  'eldritchknight',
+  'trickster'
+]);
+
+function normalizeClassIdentifier(value) {
+  if (Array.isArray(value)) return normalizeClassIdentifier(value[0]);
+  return String(value || '')
+    .toLowerCase()
+    .replace(/^dnd5e\.classes\./, '')
+    .trim();
+}
+
+function classIdentifierOf(classDoc) {
+  return normalizeClassIdentifier(
+    classDoc?.system?.identifier
+    || classDoc?.identifier
+    || classDoc?.name
+    || classDoc
+  );
+}
+
+function classSpellcastingProgression(classDoc) {
+  return classDoc?.system?.spellcasting?.progression
+    || classDoc?.spellcasting?.progression
+    || null;
+}
+
+function actorItems(actor) {
+  const items = actor?.items;
+  if (!items) return [];
+  if (Array.isArray(items)) return items;
+  if (Array.isArray(items.contents)) return items.contents;
+  try { return Array.from(items); } catch (_) { return []; }
+}
+
+/**
+ * Spellcasting progression implied by a core class or subclass identifier.
+ * @param {string} identifier
+ * @returns {'full'|'half'|'third'|'pact'|'artificer'|null}
+ */
+export function spellcastingProgressionForClassIdentifier(identifier) {
+  const normalized = normalizeClassIdentifier(identifier);
+  if (!normalized) return null;
+  if (FULL_CASTERS.has(normalized)) return 'full';
+  if (HALF_CASTERS.has(normalized)) return 'half';
+  if (normalized === 'warlock') return 'pact';
+  if (normalized === 'artificer') return 'artificer';
+  if (THIRD_CASTERS.has(normalized)) return 'third';
+  return null;
+}
+
+function pactSpellLevelForClassLevel(classLevel) {
+  const level = Number(classLevel) || 0;
+  if (level >= 9) return 5;
+  if (level >= 7) return 4;
+  if (level >= 5) return 3;
+  if (level >= 3) return 2;
+  if (level >= 1) return 1;
+  return 0;
+}
+
+/**
+ * Highest spell level a class can learn at the given class level.
+ * Uses class level, not combined multiclass spell slots.
+ *
+ * @param {string} progression
+ * @param {number} classLevel
+ * @param {{ rulesVersion?: string, classIdentifier?: string }} [options]
+ * @returns {number}
+ */
+export function maxSpellLevelForProgression(progression, classLevel, options = {}) {
+  const level = Number(classLevel) || 0;
+  const rulesVersion = options.rulesVersion || '2014';
+  const identifier = normalizeClassIdentifier(options.classIdentifier);
+  const is2024 = rulesVersion === '2024';
+
+  if (level <= 0) return 0;
+
+  switch (progression) {
+    case 'full':
+      return Math.min(9, Math.ceil(level / 2));
+    case 'half': {
+      const startsAtFirstLevel = is2024 || identifier === 'artificer';
+      if (!startsAtFirstLevel && level < 2) return 0;
+      return Math.min(5, Math.ceil(level / 4));
+    }
+    case 'artificer':
+      return Math.min(5, Math.ceil(level / 4));
+    case 'third':
+      if (level < 3) return 0;
+      return Math.min(4, Math.ceil(level / 6));
+    case 'pact':
+      return pactSpellLevelForClassLevel(level);
+    default:
+      return 0;
+  }
+}
+
+function actorSubclassSpellcastingDoc(actor) {
+  for (const item of actorItems(actor)) {
+    if (item?.type !== 'subclass') continue;
+    const progression = classSpellcastingProgression(item);
+    if (progression && progression !== 'none') return item;
+    if (spellcastingProgressionForClassIdentifier(classIdentifierOf(item))) return item;
+  }
+  return null;
+}
+
+/**
+ * Resolve the spellcasting progression for the class currently selecting spells.
+ * Prefers the class being leveled; subclass progression is used only when that
+ * class itself is not a spellcaster (Eldritch Knight / Arcane Trickster).
+ */
+export function resolveSpellcastingProgressionForSelection({
+  classDoc = null,
+  subclassDoc = null,
+  classIdentifier = null,
+  actor = null
+} = {}) {
+  const identifier = normalizeClassIdentifier(classIdentifier) || classIdentifierOf(classDoc);
+  const fromClass = classSpellcastingProgression(classDoc);
+  if (fromClass && fromClass !== 'none') return fromClass;
+
+  const fromIdentifier = spellcastingProgressionForClassIdentifier(identifier);
+  if (fromIdentifier) return fromIdentifier;
+
+  const subclass = subclassDoc || actorSubclassSpellcastingDoc(actor);
+  const fromSubclass = classSpellcastingProgression(subclass);
+  if (fromSubclass && fromSubclass !== 'none') return fromSubclass;
+
+  return spellcastingProgressionForClassIdentifier(classIdentifierOf(subclass));
+}
+
+/**
+ * Class level used for spell learning. New multiclass picks are level 1.
+ */
+export function selectionClassLevelForSpells({
+  actor = null,
+  classDoc = null,
+  isLevelUp = false,
+  newLevelValue = null
+} = {}) {
+  const numericNewLevel = Number(newLevelValue);
+  if (isLevelUp && numericNewLevel > 0) return numericNewLevel;
+
+  const identifier = classIdentifierOf(classDoc);
+  const match = actorItems(actor).find((item) =>
+    item?.type === 'class' && classIdentifierOf(item) === identifier
+  );
+
+  if (isLevelUp) {
+    if (match) return (Number(match.system?.levels) || 0) + 1;
+    return 1;
+  }
+
+  return Number(match?.system?.levels || classDoc?.system?.levels || 1) || 1;
+}
+
+/**
+ * Max spell level the current class selection may learn.
+ * Returns `{ progression, maxSpellLevel }`. `progression` is null when unknown.
+ */
+export function resolveMaxSpellLevelForClassSelection({
+  classDoc = null,
+  subclassDoc = null,
+  classIdentifier = null,
+  classLevel = 1,
+  rulesVersion = '2014',
+  actor = null
+} = {}) {
+  const identifier = normalizeClassIdentifier(classIdentifier) || classIdentifierOf(classDoc);
+  const progression = resolveSpellcastingProgressionForSelection({
+    classDoc,
+    subclassDoc,
+    classIdentifier: identifier,
+    actor
+  });
+
+  if (!progression || progression === 'none') {
+    return { progression: progression || null, maxSpellLevel: 0 };
+  }
+
+  return {
+    progression,
+    maxSpellLevel: maxSpellLevelForProgression(progression, classLevel, {
+      rulesVersion,
+      classIdentifier: identifier
+    })
+  };
+}

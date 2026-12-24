@@ -16,7 +16,12 @@ import { actorInGame } from '~/src/stores/storeDefinitions';
 import { destroyAdvancementManagers } from '~/src/helpers/AdvancementManager';
 import { dropItemRegistry } from '~/src/stores/index';
 import Finity from 'finity';
-import { getSpellLimitsForClassLevel, getSpellDeltaForClassLevel } from '~/src/helpers/spellProgression';
+import {
+  getSpellLimitsForClassLevel,
+  getSpellDeltaForClassLevel,
+  maxSpellLevelForProgression,
+  spellcastingProgressionForClassIdentifier
+} from '~/src/helpers/spellProgression';
 import { hasPendingSpellItemChoiceGrants } from '~/src/helpers/spellItemChoiceGrants';
 
 // Helper to safely get fromUuidSync
@@ -468,36 +473,15 @@ export const levelUpFSMContext = {
 
   _getMaxSpellLevelForProgression: function (level, progression, classIdentifier = '') {
     const rulesVersion = window.GAS?.dnd5eRules || '2014';
-    const is2024Rules = rulesVersion === '2024';
     const normalizedProgression = String(progression || '').toLowerCase();
-    const normalizedClass = String(classIdentifier || '').toLowerCase();
-    const numericLevel = Number(level) || 0;
+    const resolvedProgression = (normalizedProgression && normalizedProgression !== 'none')
+      ? normalizedProgression
+      : (spellcastingProgressionForClassIdentifier(classIdentifier) || 'none');
 
-    const resolvedProgression = normalizedProgression || (() => {
-      if (['bard', 'cleric', 'druid', 'sorcerer', 'wizard'].includes(normalizedClass)) return 'full';
-      if (['paladin', 'ranger', 'artificer'].includes(normalizedClass)) return 'half';
-      if (normalizedClass === 'warlock') return 'pact';
-      return 'none';
-    })();
-
-    switch (resolvedProgression) {
-      case 'full':
-        return Math.max(0, Math.min(9, Math.ceil(numericLevel / 2)));
-      case 'half':
-        return Math.max(0, Math.min(5, is2024Rules
-          ? Math.ceil(numericLevel / 4)
-          : Math.ceil((numericLevel - 1) / 4)));
-      case 'third':
-        return Math.max(0, Math.min(4, Math.ceil((numericLevel - 2) / 6)));
-      case 'pact':
-        if (numericLevel >= 9) return 5;
-        if (numericLevel >= 7) return 4;
-        if (numericLevel >= 5) return 3;
-        if (numericLevel >= 3) return 2;
-        return numericLevel >= 1 ? 1 : 0;
-      default:
-        return 0;
-    }
+    return maxSpellLevelForProgression(resolvedProgression, level, {
+      rulesVersion,
+      classIdentifier
+    });
   },
 
   _shouldRequireSpellSelectionForLevelUp: function (actor) {

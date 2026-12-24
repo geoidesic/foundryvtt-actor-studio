@@ -92,9 +92,9 @@ const CONFIGS = {
     spellProgressionTOON: {
       format: 'TOON-1',
       levels: {
-        1: { '2014': { cantrips: 2, spells: 0, maxSpellLevel: 0 }, '2024': { cantrips: 2, spells: 0, maxSpellLevel: 0 } },
-        2: { '2014': { cantrips: 0, spells: 0, maxSpellLevel: 1 }, '2024': { cantrips: 0, spells: 0, maxSpellLevel: 1 } },
-        3: { '2014': { cantrips: 0, spells: 0, maxSpellLevel: 1 }, '2024': { cantrips: 0, spells: 0, maxSpellLevel: 1 } }
+        1: { '2014': { cantrips: 2, spells: 'All', maxSpellLevel: 1 }, '2024': { cantrips: 2, spells: 'All', maxSpellLevel: 1 } },
+        2: { '2014': { cantrips: 0, spells: 'All', maxSpellLevel: 1 }, '2024': { cantrips: 0, spells: 'All', maxSpellLevel: 1 } },
+        3: { '2014': { cantrips: 0, spells: 'All', maxSpellLevel: 1 }, '2024': { cantrips: 0, spells: 'All', maxSpellLevel: 1 } }
       }
     }
   },
@@ -200,8 +200,9 @@ describe('getExpectedSpellSelectionDelta — delta values are per-level incremen
         expect(delta.spells).toBe(0);
       });
 
-      it('artificer L2 = 0 spells, 0 cantrips (prepared caster — no selection)', () => {
+      it('artificer L2 = hasAllSpells (no manual selection)', () => {
         const delta = getExpectedSpellSelectionDelta({ classConfig: CONFIGS.artificer, targetLevel: 2, rulesVersion: edition });
+        expect(delta.hasAllSpells).toBe(true);
         expect(delta.spells).toBe(0);
         expect(delta.cantrips).toBe(0);
         expect(delta.required).toBe(false);

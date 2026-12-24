@@ -102,7 +102,8 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
   const inferSpellcastingProgression = (identifier) => {
     const normalized = String(identifier || '').toLowerCase();
     if (['bard', 'cleric', 'druid', 'sorcerer', 'wizard'].includes(normalized)) return 'full';
-    if (['paladin', 'ranger', 'artificer'].includes(normalized)) return 'half';
+    if (['paladin', 'ranger'].includes(normalized)) return 'half';
+    if (normalized === 'artificer') return 'artificer';
     if (['eldritchknight', 'arcanetrickster', 'trickster'].includes(normalized)) return 'third';
     if (normalized === 'warlock') return 'pact';
     return 'none';
@@ -120,6 +121,8 @@ export function createCharacterPermutationTestHelpers(context, classConfig = {})
         return Math.max(0, Math.min(5, is2024Rules
           ? Math.ceil(numericLevel / 4)
           : Math.ceil((numericLevel - 1) / 4)));
+      case 'artificer':
+        return Math.max(0, Math.min(5, Math.ceil(numericLevel / 4)));
       case 'third':
         return Math.max(0, Math.min(4, Math.ceil((numericLevel - 2) / 6)));
       case 'pact':

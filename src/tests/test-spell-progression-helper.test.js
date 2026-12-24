@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   getSpellLimitsForClassLevel,
-  getSpellDeltaForClassLevel
+  getSpellDeltaForClassLevel,
+  maxSpellLevelForProgression,
+  resolveMaxSpellLevelForClassSelection
 } from '~/src/helpers/spellProgression';
 
 describe('spellProgression helper', () => {
@@ -92,7 +94,7 @@ describe('spellProgression helper', () => {
       rulesVersion: '2024'
     });
 
-    // Must not fall back to spellsKnown.json numeric artificer count.
+    // Advancement "All" must win even if the table fallback is consulted.
     expect(level1).toEqual({
       cantrips: 2,
       spells: 0,
@@ -208,6 +210,27 @@ describe('spellProgression helper', () => {
     });
 
     expect(limits).toBeNull();
+  });
+
+  it('treats Artificer as an All-spells prepared caster from the table', () => {
+    const classItem = {
+      system: {
+        advancement: [
+          { type: 'ScaleValue', title: 'Cantrips Known', level: 1, value: 2 }
+        ]
+      }
+    };
+
+    expect(getSpellLimitsForClassLevel({
+      classIdentifier: 'artificer',
+      classItem,
+      level: 1,
+      rulesVersion: '2014'
+    })).toEqual({
+      cantrips: 2,
+      spells: 0,
+      hasAllSpells: true
+    });
   });
 
   it('falls back to spellsKnown.json for spells when Spells Known advancement is absent', () => {
@@ -463,5 +486,20 @@ describe('spellProgression helper', () => {
 
     // Falls back to spellsKnown.json for 2014 sorcerer (L2 = 3)
     expect(level2?.spells).toBe(3);
+  });
+
+  it('treats Artificer progression as a round-up half caster', () => {
+    expect(maxSpellLevelForProgression('artificer', 1, { rulesVersion: '2014' })).toBe(1);
+    expect(maxSpellLevelForProgression('artificer', 4, { rulesVersion: '2014' })).toBe(1);
+    expect(maxSpellLevelForProgression('artificer', 5, { rulesVersion: '2014' })).toBe(2);
+    expect(resolveMaxSpellLevelForClassSelection({
+      classDoc: {
+        name: 'Artificer',
+        system: { identifier: 'artificer', spellcasting: { progression: 'artificer' } }
+      },
+      classIdentifier: 'artificer',
+      classLevel: 5,
+      rulesVersion: '2014'
+    })).toEqual({ progression: 'artificer', maxSpellLevel: 2 });
   });
 });

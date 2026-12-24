@@ -21,7 +21,11 @@ import {
   warnAboutMissingSpellSources
 } from '~/src/helpers/spellLoading';
 import DTPlugin from '~/src/plugins/donation-tracker';
-import { getSpellLimitsForClassLevel, getSpellDeltaForClassLevel } from '~/src/helpers/spellProgression';
+import {
+  getSpellLimitsForClassLevel,
+  getSpellDeltaForClassLevel,
+  resolveMaxSpellLevelForClassSelection
+} from '~/src/helpers/spellProgression';
 
 // Import spellsKnown data for determining spell limits
 // Safe logging shim to avoid test failures when certain log methods (g/p) are missing
@@ -959,105 +963,23 @@ export const spellProgress = derived(
     // Special case: Level-up with no spell level increases for "All spells" classes
     if ($isLevelUp && hasAllSpells && $characterClass && $newLevelValueForExistingClass) {
       const className = $characterClass.name || $characterClass.label || $characterClass;
-
-      // Calculate max spell levels for old and new levels
-      const getMaxSpellLevelForClass = (level, className, actor = null) => {
-        // Get the current D&D rules version
-        const rulesVersion = window.GAS?.dnd5eRules || '2014';
-        const is2024Rules = rulesVersion === '2024';
-        
-        // If we have an actor, try to determine spellcasting progression from actor's spellcasting system
-        if (actor) {
-          const actorData = actor.system || actor.data?.data;
-          if (actorData?.spellcasting) {
-            // Check if this is subclass spellcasting (like Eldritch Knight)
-            const spellcastingEntries = Object.values(actorData.spellcasting);
-            for (const entry of spellcastingEntries) {
-              if (entry.progression) {
-                // Use the progression from the actor's spellcasting system
-                return getMaxSpellLevelByProgression(level, entry.progression, is2024Rules);
-              }
-            }
-          }
-        }
-        
-        // Fallback to class-based detection
-        return getMaxSpellLevelByClassName(level, className, is2024Rules);
-      };
-
-      // Helper function to calculate max spell level by progression type
-      const getMaxSpellLevelByProgression = (level, progression, is2024Rules) => {
-        switch (progression) {
-          case 'full':
-            return Math.min(9, Math.ceil(level / 2));
-          case 'half':
-            if (is2024Rules) {
-              return Math.min(5, Math.ceil(level / 4));
-            } else {
-              return Math.min(5, Math.ceil((level - 1) / 4));
-            }
-          case 'third':
-            return Math.min(4, Math.ceil((level - 2) / 6));
-          case 'pact':
-            // Warlock progression
-            if (level >= 17) return 5;
-            if (level >= 11) return 3;
-            if (level >= 7) return 2;
-            if (level >= 1) return 1;
-            return 0;
-          default:
-            return 0;
-        }
-      };
-
-      // Helper function to calculate max spell level by class name (fallback)
-      const getMaxSpellLevelByClassName = (level, className, is2024Rules) => {
-        const normalizedClassName = String(className || '').toLowerCase().trim();
-        const fullCasters = ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'];
-        const halfCasters = ['paladin', 'ranger'];
-        const thirdCasters = ['arcane trickster', 'eldritch knight'];
-        const warlockProgression = ['warlock'];
-
-        if (fullCasters.includes(normalizedClassName)) {
-          return Math.min(9, Math.ceil(level / 2));
-        } else if (halfCasters.includes(normalizedClassName)) {
-          // Half casters: Different progression for 2014 vs 2024 rules
-          if (is2024Rules) {
-            // 2024 rules: Half casters start spellcasting at level 1
-            return Math.min(5, Math.ceil(level / 4));
-          } else {
-            // 2014 rules: Half casters start spellcasting at level 2
-            return Math.min(5, Math.ceil((level - 1) / 4));
-          }
-        } else if (thirdCasters.includes(normalizedClassName)) {
-          return Math.min(4, Math.ceil((level - 2) / 6));
-        } else if (warlockProgression.includes(normalizedClassName)) {
-          // Warlocks have their own progression based on D&D 5e warlock table
-          // Spell levels increase at 3, 5, 7, and 9
-          if (level >= 9) return 5;
-          if (level >= 7) return 4;
-          if (level >= 5) return 3;
-          if (level >= 3) return 2;
-          if (level >= 1) return 1;
-          return 0;
-        } else if (normalizedClassName === 'artificer') {
-          // Artificers: Different progression for 2014 vs 2024 rules
-          if (is2024Rules) {
-            // 2024 rules: Artificers start spellcasting at level 1
-            return Math.min(5, Math.ceil(level / 4));
-          } else {
-            // 2014 rules: Artificers start spellcasting at level 2
-            if (level < 2) return 0;
-            return Math.min(5, Math.ceil((level - 1) / 4));
-          }
-        }
-        return 0;
-      };
-
-      // Get the current character for spellcasting detection
+      const rulesVersion = window.GAS?.dnd5eRules || '2014';
       const currentActor = get(currentCharacter);
-      const oldMaxSpellLevel = getMaxSpellLevelForClass($newLevelValueForExistingClass - 1, className, currentActor);
-      const newMaxSpellLevel = getMaxSpellLevelForClass($newLevelValueForExistingClass, className, currentActor);
+      const classDoc = get(levelUpClassObject) || $characterClass;
+      const oldMaxSpellLevel = resolveMaxSpellLevelForClassSelection({
+        classDoc,
+        classIdentifier: className,
+        classLevel: $newLevelValueForExistingClass - 1,
+        rulesVersion,
+        actor: currentActor
+      }).maxSpellLevel;
+      const newMaxSpellLevel = resolveMaxSpellLevelForClassSelection({
+        classDoc,
+        classIdentifier: className,
+        classLevel: $newLevelValueForExistingClass,
+        rulesVersion,
+        actor: currentActor
+      }).maxSpellLevel;
 
       // If no new spell levels gained AND no new cantrips to select, mark as complete automatically
       if (newMaxSpellLevel <= oldMaxSpellLevel && $spellLimits.cantrips === 0) {
