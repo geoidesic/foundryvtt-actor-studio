@@ -29,6 +29,8 @@ Warlock spells are added as Pact Magic. Multiclass Warlocks use Warlock class le
 
 When you multiclass, the Spells tab offers spells for the class you are creating or leveling. The highest spell level you can learn is that class’s level, not the combined caster slots from every class ([#333](https://github.com/geoidesic/foundryvtt-actor-studio/issues/333)). A Wizard 2 / Cleric 1 still learns only 1st-level Wizard spells, even though the character has 2nd-level slots.
 
+Creating a new character after leveling another one uses the new character’s class and level. A Warlock 1 still asks for 2 cantrips and 2 first-level spells, even if the previous session leveled an Eldritch Knight or a Warlock 3 ([#332](https://github.com/geoidesic/foundryvtt-actor-studio/issues/332)).
+
 ## Level up
 
 When you level a spellcasting class, Actor Studio can reopen the Spells tab for newly gained cantrips or spells. Complete the same selection steps, then finish any remaining advancements.

@@ -202,6 +202,45 @@ function classIdentifierOf(classDoc) {
   ).toLowerCase();
 }
 
+function actorClassIdentifiers(actor) {
+  const identifiers = new Set();
+  const items = actor?.items;
+  const itemList = Array.isArray(items)
+    ? items
+    : (items && typeof items[Symbol.iterator] === 'function' ? [...items] : []);
+
+  for (const item of itemList) {
+    if (item?.type !== 'class') continue;
+    const identifier = classIdentifierOf(item);
+    if (identifier) identifiers.add(identifier);
+  }
+
+  const classes = actor?.classes || actor?.system?.classes || {};
+  for (const [key, classData] of Object.entries(classes)) {
+    const identifier = classIdentifierOf(classData) || String(key || '').toLowerCase();
+    if (identifier) identifiers.add(identifier);
+  }
+
+  return identifiers;
+}
+
+function actorMatchesSelectedClass(actor, classDoc) {
+  const selected = classIdentifierOf(classDoc);
+  if (!actor || !selected) return false;
+  return actorClassIdentifiers(actor).has(selected);
+}
+
+/**
+ * During character creation, ignore a leftover actor from a previous session
+ * unless it already has the class currently being created.
+ */
+function spellSelectionActorForSession(actor, classDoc, isLevelUp) {
+  if (isLevelUp) return actor;
+  if (!classDoc) return actor;
+  if (actorMatchesSelectedClass(actor, classDoc)) return actor;
+  return null;
+}
+
 function maxSpellLevelFromActorSlots(actorData) {
   let hasPactMagic = false;
   let maxLevel = 0;
@@ -249,18 +288,22 @@ function maxSpellLevelFromActorSlots(actorData) {
 export const maxSpellLevel = derived(
   [currentCharacter, isLevelUp, newLevelValueForExistingClass, levelUpClassObject, characterClass, characterSubClass],
   ([$currentCharacter, $isLevelUp, $newLevelValueForExistingClass, $levelUpClassObject, $characterClass, $characterSubClass]) => {
-    if (!$currentCharacter) return 0;
-
-    const actorData = $currentCharacter.system || $currentCharacter.data?.data;
-    if (!actorData) return 0;
-
+    const sessionActor = spellSelectionActorForSession($currentCharacter, $characterClass, $isLevelUp);
     const selectionClass = ($isLevelUp && $levelUpClassObject) ? $levelUpClassObject : $characterClass;
-    const classLevel = selectionClassLevelForSpells({
-      actor: $currentCharacter,
-      classDoc: selectionClass,
-      isLevelUp: $isLevelUp,
-      newLevelValue: $isLevelUp ? $newLevelValueForExistingClass : null
-    });
+
+    if (!sessionActor && !(!$isLevelUp && selectionClass)) return 0;
+
+    const actorData = sessionActor?.system || sessionActor?.data?.data || {};
+    if (sessionActor && !sessionActor.system && !sessionActor.data?.data) return 0;
+
+    const classLevel = $isLevelUp
+      ? selectionClassLevelForSpells({
+        actor: sessionActor,
+        classDoc: selectionClass,
+        isLevelUp: $isLevelUp,
+        newLevelValue: $newLevelValueForExistingClass
+      })
+      : 1; // Character creation is always level 1
     const rulesVersion = window.GAS?.dnd5eRules || '2014';
     const classMax = resolveMaxSpellLevelForClassSelection({
       classDoc: selectionClass,
@@ -268,7 +311,7 @@ export const maxSpellLevel = derived(
       classIdentifier: classIdentifierOf(selectionClass),
       classLevel,
       rulesVersion,
-      actor: $currentCharacter
+      actor: sessionActor
     });
 
     if (classMax.progression && classMax.progression !== 'none') {
@@ -281,12 +324,12 @@ export const maxSpellLevel = derived(
 
     // Unknown custom class: fall back to actor slots / pact magic.
     const slotInfo = maxSpellLevelFromActorSlots(actorData);
-    if (slotInfo.maxLevel > 0) {
+    if (sessionActor && slotInfo.maxLevel > 0) {
       window.GAS.log.d('[SPELLS] maxSpellLevel from actor slots:', slotInfo.maxLevel);
       return slotInfo.maxLevel;
     }
 
-    if (slotInfo.hasPactMagic) {
+    if (sessionActor && slotInfo.hasPactMagic) {
       const pactLevel = maxSpellLevelForProgression('pact', classLevel);
       if (pactLevel > 0) {
         window.GAS.log.d('[SPELLS] maxSpellLevel from warlock pact magic calculation:', pactLevel, 'at class level:', classLevel);
@@ -655,6 +698,8 @@ function parseSpellLimitsFromAdvancement(subclassItem, level) {
 export const spellLimits = derived(
   [characterClass, levelUpClassObject, classUuidForLevelUp, isLevelUp, newLevelValueForExistingClass, currentCharacter],
   ([$characterClass, $levelUpClassObject, $classUuidForLevelUp, $isLevelUp, $newLevelValueForExistingClass, $currentCharacter]) => {
+    const sessionActor = spellSelectionActorForSession($currentCharacter, $characterClass, $isLevelUp);
+
     // Calculate the effective character level for spell selection
     // For character creation: Always use level 1
     // For level-up: Use the new level value
@@ -666,7 +711,7 @@ export const spellLimits = derived(
     // During level-up, prefer the class the user selected to level (levelUpClassObject)
     const spellListClass = ($isLevelUp && $levelUpClassObject)
       ? ($levelUpClassObject.system?.identifier || $levelUpClassObject.name || $levelUpClassObject.label)
-      : determineSpellListClass($currentCharacter);
+      : determineSpellListClass(sessionActor);
 
     const className = spellListClass
       || $characterClass?.system?.identifier
@@ -679,7 +724,7 @@ export const spellLimits = derived(
     const resolvedClassName = className || $classUuidForLevelUp;
 
     const getFirstActorClassIdentifier = () => {
-      const actorItems = $currentCharacter?.items;
+      const actorItems = sessionActor?.items;
       if (!actorItems) return null;
 
       const classItem = typeof actorItems.find === 'function'
@@ -716,7 +761,7 @@ export const spellLimits = derived(
       if (doc) {
         normalizedClassName = doc.system?.identifier || doc.name || normalizedClassName;
       } else {
-        const actorItemIdentifier = getClassIdentifierFromActorItemUuid(normalizedClassName, $currentCharacter);
+        const actorItemIdentifier = getClassIdentifierFromActorItemUuid(normalizedClassName, sessionActor);
         if (actorItemIdentifier) {
           normalizedClassName = actorItemIdentifier;
         } else {
@@ -744,13 +789,13 @@ export const spellLimits = derived(
       isLevelUp: $isLevelUp,
       effectiveCharacterLevel,
       newLevelValue: $newLevelValueForExistingClass,
-      hasCharacter: !!$currentCharacter,
-      currentCharacterType: typeof $currentCharacter,
-      currentCharacterKeys: $currentCharacter ? Object.keys($currentCharacter).slice(0, 10) : 'null',
-      currentCharacterName: $currentCharacter?.name || 'no name'
+      hasCharacter: !!sessionActor,
+      currentCharacterType: typeof sessionActor,
+      currentCharacterKeys: sessionActor ? Object.keys(sessionActor).slice(0, 10) : 'null',
+      currentCharacterName: sessionActor?.name || 'no name'
     });
 
-    const subclassLimits = getSpellLimitsFromSubclassAdvancement($currentCharacter, effectiveCharacterLevel);
+    const subclassLimits = getSpellLimitsFromSubclassAdvancement(sessionActor, effectiveCharacterLevel);
     
     window.GAS.log.d('🔍 [spellLimits] SUBCLASS LIMITS RESULT:', subclassLimits);
     
@@ -764,12 +809,12 @@ export const spellLimits = derived(
           newLevel: $newLevelValueForExistingClass
         });
         
-        const oldSubclassLimits = getSpellLimitsFromSubclassAdvancement($currentCharacter, oldLevel);
+        const oldSubclassLimits = getSpellLimitsFromSubclassAdvancement(sessionActor, oldLevel);
         
         window.GAS.log.d('📊 [spellLimits] OLD LEVEL LIMITS:', oldSubclassLimits);
         
         const isFirstThirdCasterSpellLevel = oldLevel === 2 && $newLevelValueForExistingClass === 3;
-        const spellcastingSubclassIdentifier = getSpellcastingSubclassIdentifier($currentCharacter);
+        const spellcastingSubclassIdentifier = getSpellcastingSubclassIdentifier(sessionActor);
         const isKnownThirdCasterSubclass = ['eldritch-knight', 'eldritchknight', 'arcane-trickster', 'arcanetrickster', 'trickster']
           .includes(spellcastingSubclassIdentifier);
 
@@ -1000,12 +1045,17 @@ const fromUuidSync = (uuid) => {
   }
 };
 
+export function resetSpellSelectionState() {
+  selectedSpells.set(new Map());
+  availableSpells.set([]);
+  currentCharacter.set(null);
+}
+
 // Function to initialize character data for spell selection
 export function initializeSpellSelection(actor) {
   try {
     // Clear previous spell selections to prevent persistence across characters
-    selectedSpells.set(new Map());
-    availableSpells.set([]);
+    resetSpellSelectionState();
     window.GAS.log.d('[SPELLS DEBUG] Cleared previous spell selections');
 
     currentCharacter.set(actor);

@@ -23,7 +23,7 @@ export {
   areEquipmentGoldChoicesComplete 
 } from '~/src/stores/equipmentGold';
 // Import spell selection store to ensure it gets loaded
-import '~/src/stores/spellSelection';
+import { resetSpellSelectionState } from '~/src/stores/spellSelection';
 import { biographyOptions, isGenerating, biographyContent, characterDetails, requestTokens, responseTokens, generateBiography } from '~/src/stores/biography';
 import { MODULE_ID } from '~/src/helpers/constants';
 import { getSubclassLevel, safeGetSetting } from '~/src/helpers/Utility';
@@ -256,6 +256,7 @@ export function resetStores() {
   storeDefinitions.levelUpCombinedHtml.set(''); //- string
   storeDefinitions.levelUpRichHTML.set(''); //- string
   storeDefinitions.levelUpRichSubClassHTML.set(''); //- string
+  storeDefinitions.isLevelUp.set(false); //- boolean
   preAdvancementSelections.set({}); //- void
   levelUpPreAdvancementSelections.set({}); //- void
   levelUpInProgress.set(false); //- boolean
@@ -300,16 +301,14 @@ export function resetStores() {
   responseTokens.set(0);
   isGenerating.set(false);
   
-  // Clear spell selection stores
   try {
-    // Import and clear spell selection stores
-    import('~/src/stores/spellSelection').then(({ selectedSpells, availableSpells }) => {
-      selectedSpells.set(new Map());
-      availableSpells.set([]);
-      window.GAS?.log?.d?.('[resetStores] Cleared selectedSpells store');
-    }).catch(error => {
-      window.GAS?.log?.w?.('[resetStores] Failed to clear spell selection stores:', error);
-    });
+    resetSpellSelectionState();
+    window.GAS?.log?.d?.('[resetStores] Cleared spell selection stores');
+  } catch (error) {
+    window.GAS?.log?.w?.('[resetStores] Failed to clear spell selection stores:', error);
+  }
+
+  try {
     import('~/src/stores/spellItemChoiceGrants').then(({ clearSpellItemChoiceGrantState }) => {
       clearSpellItemChoiceGrantState();
     }).catch(error => {

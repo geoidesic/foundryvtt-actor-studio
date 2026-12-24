@@ -219,7 +219,9 @@ describe('#334 multiclass all-spells counter', () => {
   });
 
   it('clears availableSpells in resetStores', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/stores/index.js'), 'utf8');
-    expect(source).toContain('availableSpells.set([])');
+    const indexSource = readFileSync(resolve(process.cwd(), 'src/stores/index.js'), 'utf8');
+    const spellSource = readFileSync(resolve(process.cwd(), 'src/stores/spellSelection.js'), 'utf8');
+    expect(indexSource).toContain('resetSpellSelectionState()');
+    expect(spellSource).toContain('availableSpells.set([])');
   });
 });
