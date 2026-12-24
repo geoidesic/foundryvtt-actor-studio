@@ -4,7 +4,7 @@ Actor Studio settings live under the settings sidebar **Game Settings → [Aardv
 
 On first load, a welcome window appears. Tick **Don't show this message again** to hide it. Re-enable it later with the user setting of the same name.
 
-If no sources are assigned, GMs get a prompt to auto-assign packs.
+If no sources are assigned, GMs get a prompt to auto-assign packs. On dnd5e 6.1 and later, auto-assign ticks the SRD spell pack that matches the world rules version (`dnd5e.spells` for 2014, `dnd5e.spells24` for 2024). Tick the other edition yourself if the campaign uses both ([#335](https://github.com/geoidesic/foundryvtt-actor-studio/issues/335)).
 
 ## Compendium Sources
 

@@ -968,6 +968,66 @@ export function packIndexHasDocumentType(pack, docType) {
   return false;
 }
 
+/**
+ * dnd5e 6.1+ hides opposite-edition SRD packs in the Compendium Browser unless
+ * the GM overrides packSourceConfiguration. Auto-assign should follow that rule
+ * so Sources does not tick a spell pack the Spells tab will not load (#335).
+ * Packs without a rulesVersion flag stay eligible.
+ * @param {object} pack
+ * @returns {boolean}
+ */
+export function isSpellPackEnabledForAutoAssign(pack) {
+  const collection = pack?.collection || pack?.metadata?.id;
+  const packSourceConfiguration = getDnd5ePackSourceConfiguration();
+  if (collection && Object.prototype.hasOwnProperty.call(packSourceConfiguration, collection)) {
+    return Boolean(packSourceConfiguration[collection]);
+  }
+
+  const packRulesVersion = pack?.metadata?.flags?.dnd5e?.rulesVersion;
+  if (!packRulesVersion) return true;
+
+  const worldRulesVersion = getDnd5ePackRulesVersionSetting();
+  if (!worldRulesVersion) return true;
+  return packRulesVersion === worldRulesVersion;
+}
+
+function getDnd5ePackSourceConfiguration() {
+  try {
+    const fromApi = globalThis.dnd5e?.settings?.packSourceConfiguration;
+    if (fromApi && typeof fromApi === 'object') return fromApi;
+  } catch (_) {
+    // dnd5e API is unavailable in unit tests and older systems.
+  }
+
+  try {
+    if (game?.settings?.get) {
+      const value = game.settings.get('dnd5e', 'packSourceConfiguration');
+      if (value && typeof value === 'object') return value;
+    }
+  } catch (_) {
+    // Setting is absent on older dnd5e versions.
+  }
+
+  return {};
+}
+
+function getDnd5ePackRulesVersionSetting() {
+  try {
+    const fromApi = globalThis.dnd5e?.settings?.rulesVersion;
+    if (fromApi) return fromApi;
+  } catch (_) {
+    // dnd5e API is unavailable in unit tests and older systems.
+  }
+
+  try {
+    if (game?.settings?.get) return game.settings.get('dnd5e', 'rulesVersion') || null;
+  } catch (_) {
+    // Setting is absent on older dnd5e versions.
+  }
+
+  return null;
+}
+
 export function getAdvancementValue(advancement, key) {
   if (game.version > 12) {
     return advancement[key] || null;
@@ -2266,11 +2326,12 @@ export function autoAssignSources() {
       );
 
       const spellPackByContent = sourceType === 'spells' && packIndexHasDocumentType(pack, 'spell');
+      const spellPackEnabled = sourceType !== 'spells' || isSpellPackEnabledForAutoAssign(pack);
 
       // Only apply filtering by name if the setting is enabled
       if (filterByName) {
         if (sourceType === 'spells') {
-          if (!hasExclusion && (hasMatch || spellPackByContent)) {
+          if (!hasExclusion && spellPackEnabled && (hasMatch || spellPackByContent)) {
             autoAssigned[sourceType].push(pack.collection);
           }
         } else if (hasMatch && !hasExclusion) {
@@ -2286,7 +2347,7 @@ export function autoAssignSources() {
         }
         if (sourceType === 'spells') {
           if (hasExclusion) continue;
-          if (hasMatch || spellPackByContent) {
+          if (spellPackEnabled && (hasMatch || spellPackByContent)) {
             autoAssigned[sourceType].push(pack.collection);
           }
           continue;
