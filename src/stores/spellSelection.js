@@ -1005,6 +1005,7 @@ export function initializeSpellSelection(actor) {
   try {
     // Clear previous spell selections to prevent persistence across characters
     selectedSpells.set(new Map());
+    availableSpells.set([]);
     window.GAS.log.d('[SPELLS DEBUG] Cleared previous spell selections');
 
     currentCharacter.set(actor);

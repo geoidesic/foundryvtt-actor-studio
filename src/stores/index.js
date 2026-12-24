@@ -303,8 +303,9 @@ export function resetStores() {
   // Clear spell selection stores
   try {
     // Import and clear spell selection stores
-    import('~/src/stores/spellSelection').then(({ selectedSpells }) => {
+    import('~/src/stores/spellSelection').then(({ selectedSpells, availableSpells }) => {
       selectedSpells.set(new Map());
+      availableSpells.set([]);
       window.GAS?.log?.d?.('[resetStores] Cleared selectedSpells store');
     }).catch(error => {
       window.GAS?.log?.w?.('[resetStores] Failed to clear spell selection stores:', error);

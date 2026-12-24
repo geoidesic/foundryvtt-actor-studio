@@ -42,6 +42,7 @@
   let cleanup;
   let lastAutoSelectSignature = '';
   let autoSelectInProgress = false;
+  let actorSpells = [];
 
   $: isDisabled = $readOnlyTabs.includes('spells');
   $: actorObject = $actor.toObject();
@@ -117,14 +118,11 @@
     actorName: $actor?.name
   });
   
-  // Debug the character class name calculation and reload spells when it changes
+  // Debug the character class name calculation. Spell reloads are keyed off
+  // characterClassName in the grant/class load path so stale lists cannot win a race.
   $: {
     try {
       window.GAS.log.d('[SPELLS] characterClassName updated:', characterClassName, 'actor:', $actor?.name);
-      // Reload spells when character class name changes (for level-up scenarios)
-      if (characterClassName && $isLevelUp) {
-        loadAvailableSpells(characterClassName);
-      }
     } catch (error) {
       window.GAS.log.e('[SPELLS] Error in characterClassName reactive statement:', error);
     }
@@ -187,11 +185,17 @@
     return mergedSelections;
   }
   
-  function isSpellKnownForSourceClass(spellName, sourceClass = sourceClassIdentifier) {
+  $: actorSpells = $actor.items.filter(item => item.type === 'spell');
+
+  function isSpellKnownForSourceClass(
+    spellName,
+    sourceClass = sourceClassIdentifier,
+    knownActorSpells = actorSpells
+  ) {
     const name = String(spellName || '');
     if (!name) return false;
     const source = String(sourceClass || '').toLowerCase();
-    return (actorSpells || []).some((item) => {
+    return (knownActorSpells || []).some((item) => {
       if (item?.name !== name) return false;
       const itemSource = String(item?.system?.sourceClass || '').toLowerCase();
       // Match same sourceClass. Unscoped existing spells only block when we also
@@ -200,25 +204,35 @@
     });
   }
 
-  function getAutoSelectedSpells() {
-    const spells = $availableSpells || [];
-    if (!hasAllSpellsAccess) return [];
+  function getAutoSelectedSpells(
+    spells,
+    {
+      allAccess,
+      levelUp,
+      previousMaxSpellLevel,
+      currentMaxSpellLevel,
+      knownActorSpells,
+      sourceClass
+    } = {}
+  ) {
+    const spellPool = Array.isArray(spells) ? spells : [];
+    if (!allAccess) return [];
 
-    const rawMatches = ($isLevelUp && oldMaxSpellLevel > 0)
-      ? spells.filter(spell => {
+    const rawMatches = (levelUp && previousMaxSpellLevel > 0)
+      ? spellPool.filter(spell => {
         const spellLevel = spell.system?.level || 0;
-        return spellLevel > oldMaxSpellLevel && spellLevel <= levelUpAwareMaxSpellLevel;
+        return spellLevel > previousMaxSpellLevel && spellLevel <= currentMaxSpellLevel;
       })
-      : spells.filter(spell => {
+      : spellPool.filter(spell => {
         const spellLevel = spell.system?.level || 0;
-        return spellLevel > 0 && spellLevel <= levelUpAwareMaxSpellLevel;
+        return spellLevel > 0 && spellLevel <= currentMaxSpellLevel;
       });
 
     const uniqueByKey = new Map();
     for (const spell of rawMatches) {
       const key = getSpellSelectionKey(spell);
       if (!key) continue;
-      if (isSpellKnownForSourceClass(spell?.name)) continue;
+      if (isSpellKnownForSourceClass(spell?.name, sourceClass, knownActorSpells)) continue;
       if (!uniqueByKey.has(key)) {
         uniqueByKey.set(key, spell);
       }
@@ -227,10 +241,21 @@
     return Array.from(uniqueByKey.values());
   }
 
+  // Pass $availableSpells and the other pool inputs here so Svelte recomputes the
+  // all-spells counter when the loaded class list changes (issue #334).
+  $: autoGrantedSpells = getAutoSelectedSpells($availableSpells, {
+    allAccess: hasAllSpellsAccess,
+    levelUp: $isLevelUp,
+    previousMaxSpellLevel: oldMaxSpellLevel,
+    currentMaxSpellLevel: levelUpAwareMaxSpellLevel,
+    knownActorSpells: actorSpells,
+    sourceClass: sourceClassIdentifier
+  });
+
   // For classes with "all spells" access (e.g. Cleric), derive a concrete spell count
   // matching what auto-populate will add, so the UI can show real numbers instead of "All" / 0.
   $: autoPopulateEligibleSpellCount = hasAllSpellsAccess
-    ? getAutoSelectedSpells().length
+    ? autoGrantedSpells.length
     : $spellLimits.spells;
 
   $: displaySpellLimit = hasAllSpellsAccess
@@ -250,7 +275,7 @@
   async function autoSelectAllAccessSpells() {
     if (!hasAllSpellsAccess || loading) return;
 
-    const autoSelectedSpells = getAutoSelectedSpells();
+    const autoSelectedSpells = autoGrantedSpells;
     const desiredIds = autoSelectedSpells
       .map(spell => getSpellSelectionKey(spell))
       .filter(Boolean)
@@ -292,6 +317,7 @@
   }
 
   $: if (hasAllSpellsAccess && !loading) {
+    void autoGrantedSpells;
     autoSelectAllAccessSpells();
   }
 
@@ -466,16 +492,28 @@
 
   let lastGrantSpellLoadKey = '';
 
-  // Keep grants in sync when the in-game actor lands after advancements,
-  // and reload spell pools when grant lists appear/change.
-  $: if (spellActor) {
-    refreshPendingSpellItemChoiceGrants(spellActor);
-    const grantListsKey = ($pendingSpellItemChoiceGrants || [])
+  function spellPoolLoadKey(activeActor, className, grants) {
+    const grantListsKey = (grants || [])
       .flatMap((g) => g.spellLists || [])
       .slice()
       .sort()
       .join('|');
-    const loadKey = `${spellActor.id || spellActor.name || ''}:${grantListsKey}`;
+    const classIds = Array.isArray(className)
+      ? className
+      : (className ? [className] : []);
+    const classKey = classIds
+      .map((id) => String(id || '').toLowerCase())
+      .filter(Boolean)
+      .sort()
+      .join(',');
+    return `${activeActor?.id || activeActor?.name || ''}:${grantListsKey}:${classKey}`;
+  }
+
+  // Keep grants in sync when the in-game actor lands after advancements,
+  // and reload spell pools when grant lists or the selected class list change.
+  $: if (spellActor) {
+    refreshPendingSpellItemChoiceGrants(spellActor);
+    const loadKey = spellPoolLoadKey(spellActor, characterClassName, $pendingSpellItemChoiceGrants);
     if (loadKey && loadKey !== lastGrantSpellLoadKey) {
       lastGrantSpellLoadKey = loadKey;
       loadSpellsForActorAndGrants(spellActor).catch((error) => {
@@ -491,9 +529,7 @@
 
   // Fetch spells when component mounts
   onMount(async () => {
-    const mountLoadKey = `${spellActor?.id || spellActor?.name || ''}:${
-      ($pendingSpellItemChoiceGrants || []).flatMap((g) => g.spellLists || []).slice().sort().join('|')
-    }`;
+    const mountLoadKey = spellPoolLoadKey(spellActor, characterClassName, $pendingSpellItemChoiceGrants);
     if (!lastGrantSpellLoadKey || lastGrantSpellLoadKey !== mountLoadKey) {
       lastGrantSpellLoadKey = mountLoadKey;
       try {
@@ -541,10 +577,9 @@
     if (!hasAllSpellsAccess) {
       selectedSpellsList = mappedSelections;
     } else {
-      selectedSpellsList = mergeAutoGrantedSelections(mappedSelections, getAutoSelectedSpells());
+      selectedSpellsList = mergeAutoGrantedSelections(mappedSelections, autoGrantedSpells);
     }
   }
-  $: actorSpells = $actor.items.filter(item => item.type === 'spell');
 
   $: window.GAS.log.g(actorSpells);
 
