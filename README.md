@@ -22,8 +22,8 @@ For detailed setup and usage instructions, please refer to the full documentatio
 
 ## Key Features (dnd5e)
 
-- Supports dnd5e versions: v3.x, v4.x and v5.x
-- Supports Foundry versions: 12, 13
+- Supports dnd5e versions: v3.x, v4.x, v5.x, v6.x
+- Supports Foundry versions: 12, 13, 14
 - The DM / GM can set which compendiums are available to Actor Studio (See [GM Configuration](./docs/gm/configuration.md))
 - Set your Ability Scores using either: point buy, manual entry, standard array or dice rolls (See [Player Guide](./docs/player/ability_scores.md))
 - Preview and select your race, background, class and subclass (See [Player Guide](./docs/player/README.md))
