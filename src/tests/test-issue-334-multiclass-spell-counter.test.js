@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { tick } from 'svelte';
 import { writable } from 'svelte/store';
 import { JSDOM } from 'jsdom';
+import { getTestTimeouts } from '~/src/helpers/testTimeouts.js';
 
 vi.unmock('svelte/store');
 
@@ -41,12 +42,12 @@ function readSpellCounter(root) {
 }
 
 async function waitFor(predicate, label) {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  const timeouts = getTestTimeouts();
+  const deadline = Date.now() + timeouts.spellUiLoad;
+  while (Date.now() < deadline) {
     await tick();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
     if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, timeouts.pollingInterval));
   }
   throw new Error(`Timed out waiting for ${label}`);
 }
@@ -116,7 +117,7 @@ describe('#334 multiclass all-spells counter', () => {
       user: { isGM: true }
     };
     global.window.GAS = {
-      log: { d: vi.fn(), w: vi.fn(), e: vi.fn(), g: vi.fn(), p: vi.fn() },
+      log: { d: vi.fn(), w: vi.fn(), e: vi.fn(), g: vi.fn(), p: vi.fn(), q: vi.fn() },
       dnd5eRules: '2014'
     };
 
@@ -192,23 +193,10 @@ describe('#334 multiclass all-spells counter', () => {
       context: new Map([['#doc', writable(actor)]])
     });
 
-    try {
-      await waitFor(
-        () => readSpellCounter(target) === '15/15',
-        `Cleric counter, got "${readSpellCounter(target)}"`
-      );
-    } catch (error) {
-      const { get } = await vi.importActual('svelte/store');
-      const ctxAvailable = component.$$?.ctx?.[24];
-      const ctxGranted = component.$$?.ctx?.[15];
-      throw new Error([
-        error.message,
-        `storeAvailable=${get(spellModule.availableSpells).length}:${get(spellModule.availableSpells)[0]?.id || ''}`,
-        `ctxAvailable=${ctxAvailable?.length}:${ctxAvailable?.[0]?.id || ''}`,
-        `ctxGranted=${ctxGranted?.length}:${ctxGranted?.[0]?.id || ''}`,
-        `selected=${get(spellModule.selectedSpells).size}:${[...get(spellModule.selectedSpells).keys()][0] || ''}`
-      ].join('; '));
-    }
+    await waitFor(
+      () => readSpellCounter(target) === '15/15',
+      `Cleric counter, got "${readSpellCounter(target)}"`
+    );
 
     const { get } = await vi.importActual('svelte/store');
     const selectedIds = [...get(spellModule.selectedSpells).keys()];
