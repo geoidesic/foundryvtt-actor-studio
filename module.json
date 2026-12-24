@@ -63,7 +63,7 @@
                 "type": "system",
                 "compatibility": {
                     "minimum": "3.0.0",
-                    "verified": "6.0.3",
+                    "verified": "6.1.2",
                     "maximum": "6.999.999"
                 }
             }
