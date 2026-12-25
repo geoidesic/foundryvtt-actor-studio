@@ -704,8 +704,9 @@ describe('Feat Selector Integration', () => {
       expect(mockAdvancementManager.render).not.toHaveBeenCalled();
     });
 
-    it('updates ability score improvement advancements when selecting a feat', async () => {
+    it('stores the chosen feat on dnd5e 5.x ability score improvement flows', async () => {
       const module = await import('../hooks/captureAdvancement.js');
+      window.GAS.dnd5eVersion = 5;
 
       const flow = createMockFlow('asi-adv-id', 'AbilityScoreImprovement');
       flow.retainedData = {
@@ -730,17 +731,54 @@ describe('Feat Selector Integration', () => {
         img: 'test.png'
       };
 
+      const featItem = {
+        ...selectedFeat,
+        system: { validatePrerequisites: vi.fn(() => true) }
+      };
+      global.fromUuid.mockResolvedValue(featItem);
+
+      await module.handleFeatSelection(selectedFeat, mockCurrentProcess);
+
+      expect(flow.advancement.apply).not.toHaveBeenCalled();
+      expect(flow.feat).toBe(featItem);
+      expect(flow.render).toHaveBeenCalledTimes(1);
+      expect(mockAdvancementManager.render).not.toHaveBeenCalled();
+    });
+
+    it('applies the chosen feat with uuid on dnd5e 6 ability score improvement flows', async () => {
+      const module = await import('../hooks/captureAdvancement.js');
+      window.GAS.dnd5eVersion = 6;
+
+      const flow = createMockFlow('asi-adv-id', 'AbilityScoreImprovement');
+      flow.retainedData = {
+        retainedItems: {
+          'Compendium.test-pack.test-feat': { _id: 'feat123', name: 'Test Feat' }
+        }
+      };
+
+      const mockAdvancementManager = {
+        actor: { system: { details: { level: 3 } }, items: [] },
+        step: { flow },
+        render: vi.fn()
+      };
+
+      const selectedFeat = {
+        uuid: 'Compendium.test-pack.test-feat',
+        name: 'Test Feat',
+        img: 'test.png'
+      };
+
       global.fromUuid.mockResolvedValue({
         ...selectedFeat,
         system: { validatePrerequisites: vi.fn(() => true) }
       });
 
-      await module.handleFeatSelection(selectedFeat, mockCurrentProcess);
+      await module.handleFeatSelection(selectedFeat, { app: mockAdvancementManager });
 
       expect(flow.advancement.apply).toHaveBeenCalledWith(flow.level, {
         retainedItems: flow.retainedData.retainedItems,
         type: 'feat',
-        featUuid: selectedFeat.uuid
+        uuid: selectedFeat.uuid
       });
       expect(flow.render).toHaveBeenCalledTimes(1);
       expect(mockAdvancementManager.render).not.toHaveBeenCalled();

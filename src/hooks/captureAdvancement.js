@@ -1478,23 +1478,7 @@ export const handleFeatSelection = async (selectedFeat, currentProcess) => {
       return;
     }
 
-    // Mirror the native dnd5e flow behavior so V14 updates the visible selection correctly.
-    if (typeof flow.advancement?.apply === 'function') {
-      if (flow.advancement?.type === 'AbilityScoreImprovement') {
-        // dnd5e 5.x AbilityScoreImprovementAdvancement.apply reads featUuid.
-        await flow.advancement.apply(flow.level, {
-          retainedItems: flow.retainedData?.retainedItems,
-          type: 'feat',
-          featUuid: selectedFeat.uuid
-        });
-        window.GAS.log.d('[handleFeatSelection] Applied feat via advancement.apply() for ASI advancement');
-      } else {
-        await flow.advancement.apply(flow.level, {
-          selected: [selectedFeat.uuid]
-        });
-        window.GAS.log.d('[handleFeatSelection] Applied feat selection via advancement.apply() for ItemChoice advancement');
-      }
-
+    const renderSelectedFeat = async () => {
       if (typeof flow.render === 'function') {
         await flow.render();
         window.GAS.log.d('[handleFeatSelection] Re-rendered advancement flow to show selection');
@@ -1502,6 +1486,33 @@ export const handleFeatSelection = async (selectedFeat, currentProcess) => {
         await advancementManager.render();
         window.GAS.log.d('[handleFeatSelection] Re-rendered advancement manager to show selection');
       }
+    };
+
+    // Mirror the native dnd5e flow so the ASI page shows the feat and locks ability points.
+    // dnd5e 3.x–5.x: store the Item on the flow; apply runs later in _updateObject.
+    // dnd5e 6.x: apply immediately with uuid, matching the native browse/drop handlers.
+    if (flow.advancement?.type === 'AbilityScoreImprovement') {
+      if (getSystemMajorVersion() >= 6) {
+        await flow.advancement.apply(flow.level, {
+          retainedItems: flow.retainedData?.retainedItems,
+          type: 'feat',
+          uuid: selectedFeat.uuid
+        });
+        window.GAS.log.d('[handleFeatSelection] Applied feat via advancement.apply() for dnd5e 6 ASI advancement');
+      } else {
+        flow.feat = item;
+        window.GAS.log.d('[handleFeatSelection] Stored feat on ASI flow for dnd5e 3.x–5.x');
+      }
+      await renderSelectedFeat();
+      return;
+    }
+
+    if (typeof flow.advancement?.apply === 'function') {
+      await flow.advancement.apply(flow.level, {
+        selected: [selectedFeat.uuid]
+      });
+      window.GAS.log.d('[handleFeatSelection] Applied feat selection via advancement.apply() for ItemChoice advancement');
+      await renderSelectedFeat();
       return;
     }
 
